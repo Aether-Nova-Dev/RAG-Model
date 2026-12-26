@@ -13,6 +13,7 @@ import AllChatsPage from './pages/all-chats';
 import LandingPage from './pages/landing';
 import { GuestOnly, RequireAdmin, RequireAuth } from './routes/guards';
 import { ToastProvider, useToast } from './components/Toast';
+import { usePageSounds } from './hooks/usePageSounds';
 
 // When the token expires mid-session, go back to login with a clear message.
 function SessionWatcher() {
@@ -95,6 +96,7 @@ export function AppRoutes() {
 }
 
 export default function App() {
+  usePageSounds();
   return (
     <ToastProvider>
       <BrowserRouter>
