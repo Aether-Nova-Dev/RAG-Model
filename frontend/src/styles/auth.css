@@ -184,6 +184,41 @@
   color: var(--ws-text-secondary);
 }
 
+/* The animation runs on a black panel in both themes, so its light beams stand out. Around it the
+   dotted background stays as it is. The colors below are the dark ones for everything inside. */
+.login-orbit {
+  --text: #f4f4f5;
+  --foreground: #f4f4f5;
+  --color-foreground: #f4f4f5;
+  --muted-foreground: #a1a1aa;
+  --border: rgb(255 255 255 / 12%);
+  --accent: #6366f1;
+  --accent-text: #a5b4fc;
+  --accent-border: rgb(129 140 248 / 55%);
+  --success: #4ade80;
+  --tile-dark: #101014;
+  --ws-surface: #18181d;
+  --ws-border-strong: rgb(255 255 255 / 15%);
+
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: 440px;
+  margin: auto;
+  padding: 22px 26px;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 30px;
+  background: #050507;
+  color: #f4f4f5;
+}
+
+:root .login-orbit .aether-mark.aether-mark {
+  --am-tile: #0b0f17;
+  --am-outline: #60a5fa;
+  --am-branch: #38bdf8;
+}
+
 /* Glass tiles of the animation. */
 .login-node {
   border: 1px solid var(--ws-border-strong);
@@ -229,6 +264,10 @@
 
   .login-card--stage {
     padding: 40px 18px 28px;
+  }
+
+  .login-orbit {
+    padding: 14px;
   }
 }
 
