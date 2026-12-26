@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Info, Mic, MicOff, PhoneOff, Square, XCircle } from 'lucide-react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useLiveVoiceSounds } from '../../hooks/useVoiceSounds';
 import { useLiveVoice, type LiveAskFn, type LiveVoiceState } from '../../hooks/useLiveVoice';
 import type { LiveNotice, LiveNoticeAction } from '../../services/liveVoiceErrors';
 import { DawnOrb, type OrbState } from './dawnOrb';
@@ -106,6 +107,13 @@ function NoticePanel({ notice, onAction }: { notice: LiveNotice; onAction: (a: L
 
 function LiveVoiceScreen({ open, onClose, ask, language = 'en' }: LiveVoiceOverlayProps) {
   const live = useLiveVoice({ ask, language });
+  useLiveVoiceSounds({
+    open,
+    state: live.state,
+    speakingSentence: live.speakingSentence,
+    notice: live.notice,
+    muted: live.muted,
+  });
   const navigate = useNavigate();
   const dialogRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -318,6 +326,7 @@ function LiveVoiceScreen({ open, onClose, ask, language = 'en' }: LiveVoiceOverl
       data-state={live.state}
       data-talking={Boolean(live.replyText || live.notice)}
       data-has-reply={live.replyText ? 'true' : undefined}
+      data-sound="off"
       onPointerDown={onBackdropPointerDown}
     >
       <div className="lv-stage">

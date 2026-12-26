@@ -84,6 +84,29 @@ body > .lv-overlay {
   transform: translate(-50%, -92%) scale(0.62);
 }
 
+/* The orb shakes a little when it starts to listen and when it has heard you. */
+@keyframes lv-buzz-listen {
+  0%, 100% { translate: 0 0; }
+  20% { translate: -2.5px 0; }
+  40% { translate: 2.5px 0; }
+  60% { translate: -1.5px 0; }
+  80% { translate: 1px 0; }
+}
+
+@keyframes lv-buzz-heard {
+  0%, 100% { translate: 0 0; }
+  35% { translate: 0 2.5px; }
+  70% { translate: 0 -1px; }
+}
+
+.lv-overlay[data-state='listening'] .lv-orb-wrap {
+  animation: lv-buzz-listen 0.3s ease-out;
+}
+
+.lv-overlay[data-state='transcribing'] .lv-orb-wrap {
+  animation: lv-buzz-heard 0.26s ease-out;
+}
+
 .lv-orb {
   width: 100%;
   height: 100%;
@@ -341,6 +364,7 @@ body > .lv-overlay {
   .lv-overlay,
   .lv-label > span,
   .lv-reply-panel,
+  .lv-overlay[data-state] .lv-orb-wrap,
   .lv-word {
     animation: none;
   }

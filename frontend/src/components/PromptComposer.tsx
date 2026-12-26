@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { ArrowUp, AudioLines, Loader2, Mic, Paperclip, Square, X } from 'lucide-react';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
+import { useDictationSounds } from '../hooks/useVoiceSounds';
 
 export type PromptComposerStatus = 'ready' | 'submitted' | 'streaming' | 'error';
 export type PromptComposerSubmitOn = 'enter' | 'mod+enter';
@@ -171,6 +172,7 @@ export function PromptComposer({
       });
     },
   });
+  useDictationSounds(voice.status);
 
   React.useEffect(() => {
     if (!voiceEnabled || voice.status !== 'recording') return;
@@ -441,6 +443,7 @@ export function PromptComposer({
                 className="ws-voice-btn ws-voice-btn--recording"
                 aria-label="Stop voice recording"
                 title="Stop recording · Esc to cancel"
+                data-sound="off"
                 onClick={voice.stopRecording}
               >
                 <span className="ws-voice-bars" aria-hidden="true">
@@ -474,6 +477,7 @@ export function PromptComposer({
                 className="ws-icon-btn"
                 aria-label="Record voice message"
                 title="Dictate: speak, then edit and send"
+                data-sound="off"
                 disabled={disabled || liveActive || status === 'submitted' || status === 'streaming'}
                 onClick={() => {
                   void voice.startRecording();
@@ -490,6 +494,7 @@ export function PromptComposer({
               className={cn('ws-live-btn', liveActive && 'ws-live-btn--active')}
               aria-label="Start live voice conversation"
               title="Live: talk with the assistant, it answers out loud"
+              data-sound="off"
               disabled={disabled || liveActive || status === 'submitted' || status === 'streaming'}
               onClick={() => {
                 // only one voice mode at a time: drop any dictation in progress
