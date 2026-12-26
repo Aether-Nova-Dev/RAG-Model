@@ -684,7 +684,7 @@ export default function ChatPage() {
             </>
           }
         />
-        <div className="ws-disclaimer">
+        <div className="ws-disclaimer" data-snow-clear>
           Aether Link answers from your indexed documents. Check citations before you ship.
         </div>
       </div>
