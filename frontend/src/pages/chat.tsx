@@ -48,6 +48,7 @@ import type { WorkspaceContextValue } from '../layouts/AppLayout';
 import { ask, ChatError, getConversation } from '../services/chatService';
 import { getDocument, isViewableDocument, listDocuments } from '../services/documentService';
 import { session } from '../services/session';
+import { playSound } from '../services/sounds';
 import type { ChatAnswer, ChatSource, ConversationMessage, Document } from '../types';
 
 const QUESTION_MAX = 4000;
@@ -293,12 +294,14 @@ export default function ChatPage() {
       );
       if (!includePrivate && !includePublic && !hasDocMention) {
         setScopeWarning(SCOPE_WARNING);
+        playSound('error');
         return false;
       }
       if (isStreamingRef.current) return false;
       setScopeWarning(null);
 
       isStreamingRef.current = true;
+      if (!live) playSound('send');
       const turnId = crypto.randomUUID();
       const startedAt = Date.now();
       setInput('');
@@ -346,6 +349,7 @@ export default function ChatPage() {
           },
         );
         const elapsedSeconds = Math.max(0.1, (Date.now() - startedAt) / 1000);
+        if (!live) playSound('reply');
         setTurns((prev) =>
           prev.map((t) =>
             t.id === turnId
@@ -367,6 +371,7 @@ export default function ChatPage() {
             : err instanceof DOMException && err.name === 'AbortError'
               ? 'Generation stopped.'
               : 'Could not get an answer right now.';
+        if (!live && !controller.signal.aborted) playSound('error');
         setTurns((prev) =>
           prev.map((t) => (t.id === turnId ? { ...t, error: message, pending: false } : t)),
         );

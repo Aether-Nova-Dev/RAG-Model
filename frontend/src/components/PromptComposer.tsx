@@ -518,6 +518,7 @@ export function PromptComposer({
               className="ws-send-btn"
               aria-label="Send message"
               title="Send message"
+              data-sound="off"
               disabled={disabled || status === 'submitted' || (!text.trim() && files.length === 0)}
               onClick={triggerSubmit}
             >

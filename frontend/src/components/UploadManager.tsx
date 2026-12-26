@@ -12,6 +12,7 @@ import { documentPath } from '../utils/documentPath';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useToast } from './Toast';
 import { getDocument } from '../services/documentService';
+import { playSound } from '../services/sounds';
 import { isFollowed, isSending, useUploadQueue, type BatchResult, type UploadQueue } from '../hooks/useUploadQueue';
 import type { Document, DocumentVisibility } from '../types';
 
@@ -42,7 +43,12 @@ export function UploadManagerProvider({ userId, children }: { userId: string | n
   const navigate = useNavigate();
   const listeners = useRef(new Set<DocumentListener>());
   const queue = useUploadQueue({
-    onDocument: (doc, change) => listeners.current.forEach((listener) => listener(doc, change)),
+    onDocument: (doc, change) => {
+      // The upload itself has a notification with its own sound; this one says a file is ready to use.
+      if (change === 'updated' && doc.status === 'indexed') playSound('ready');
+      if (change === 'updated' && doc.status === 'failed') playSound('error');
+      listeners.current.forEach((listener) => listener(doc, change));
+    },
   });
   const [visibility, setVisibility] = useState<DocumentVisibility>('private');
   const [panels, setPanels] = useState(0);

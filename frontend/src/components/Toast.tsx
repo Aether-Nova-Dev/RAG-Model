@@ -1,6 +1,7 @@
 // Small notification stack (top-right) with enter/exit animations.
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
+import { playSound } from '../services/sounds';
 
 type ToastTone = 'success' | 'error' | 'info';
 
@@ -23,6 +24,8 @@ interface ToastApi {
 
 const ToastContext = createContext<ToastApi | null>(null);
 
+const TOAST_SOUNDS = { success: 'done', error: 'error', info: 'info' } as const;
+
 const ICONS = { success: CircleCheck, error: CircleAlert, info: Info };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -37,6 +40,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback(
     (tone: ToastTone, title: string, message?: string, onOpen?: () => void) => {
       const id = nextId.current++;
+      playSound(TOAST_SOUNDS[tone]);
       setToasts((list) => [...list.slice(-3), { id, tone, title, message, onOpen }]);
       setTimeout(() => dismiss(id), tone === 'error' ? 6500 : 4000);
     },
