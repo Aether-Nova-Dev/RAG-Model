@@ -80,10 +80,10 @@ export function UploadManagerProvider({ userId, children }: { userId: string | n
           // e.g. an image without enough readable text (FR-084): say why, don't claim success.
           toast.error(`Could not process ${doc.filename}`, doc.error_message ?? 'Processing failed.', open);
         } else {
-          toast.success('Uploaded', `${doc.filename} is ${doc.status === 'indexed' ? 'ready' : 'being processed'}.`, open);
+          toast.success('Uploaded', `${doc.filename} is ${doc.status === 'indexed' ? 'ready' : 'being processed'}.`, open, 'added');
         }
       } else if (!rejected && !failed.length) {
-        toast.success('Uploaded', `${docs.length} files were uploaded.`);
+        toast.success('Uploaded', `${docs.length} files were uploaded.`, undefined, 'added');
       } else if (total > 1) {
         toast.error(`${rejected + failed.length} of ${total} files had a problem`, 'The upload list shows the reason for each file.');
       }

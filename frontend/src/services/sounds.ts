@@ -56,6 +56,14 @@ export const SOUNDS = {
   info: [tone(660, 660, 0, 0.2, 0.085)],
   done: [tone(587, 587, 0, 0.18, 0.085), tone(880, 880, 0.09, 0.32, 0.08)],
   ready: [tone(587, 587, 0, 0.18, 0.08), tone(740, 740, 0.09, 0.2, 0.08), tone(1175, 1175, 0.18, 0.42, 0.065)],
+  // something new appears: a small bubble
+  added: [tone(520, 840, 0, 0.09, 0.09), tone(1040, 1040, 0.07, 0.24, 0.05)],
+  // something is thrown away: soft paper, then a small thud in the bin
+  trash: [
+    noise('bandpass', 2100, 1100, 0, 0.09, 0.09, 0.3),
+    noise('bandpass', 1600, 700, 0.075, 0.12, 0.1, 0.25),
+    tone(190, 95, 0.17, 0.13, 0.13),
+  ],
   error: [tone(294, 294, 0, 0.15, 0.14), tone(220, 220, 0.12, 0.26, 0.14)],
   // live voice and dictation: short on purpose, see VOICE_CUE_MAX
   liveOpen: [tone(220, 330, 0, 0.045, 0.136, 'triangle'), tone(220, 330, 0.065, 0.045, 0.136, 'triangle')],

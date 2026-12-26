@@ -74,7 +74,7 @@ export default function CollectionsBar({
     try {
       if (mode === 'create') {
         const created = await createCollection(trimmed);
-        toast.success('Collection created', created.name);
+        toast.success('Collection created', created.name, undefined, 'added');
         onSelect(created.id);
       } else if (activeCollection) {
         await renameCollection(activeCollection.id, trimmed);
@@ -94,7 +94,7 @@ export default function CollectionsBar({
     setBusy(true);
     try {
       await deleteCollection(activeCollection.id);
-      toast.success('Collection deleted', 'Its documents moved to Uncategorized.');
+      toast.success('Collection deleted', 'Its documents moved to Uncategorized.', undefined, 'trash');
       setConfirmDelete(false);
       onSelect('all');
       onChanged();

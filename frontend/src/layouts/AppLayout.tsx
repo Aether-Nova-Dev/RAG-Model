@@ -22,6 +22,7 @@ import { readSnowSetting, saveSnowSetting } from '../utils/snowSetting';
 import { useSidebarPeek } from '../hooks/useSidebarPeek';
 import { Snowfall } from '../components/ui/snowfall';
 import { useSession } from '../hooks/useSession';
+import { playSound } from '../services/sounds';
 import { logout } from '../services/authService';
 import { deleteConversation, listConversations } from '../services/chatService';
 import { listCollections } from '../services/collectionService';
@@ -293,6 +294,7 @@ export default function AppLayout() {
     setDeletingChat(true);
     try {
       await deleteConversation(id);
+      playSound('trash');
       setConversations((prev) => prev.filter((c) => c.id !== id));
       unpin(id);
       forgetChat(id);

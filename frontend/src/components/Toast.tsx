@@ -1,7 +1,7 @@
 // Small notification stack (top-right) with enter/exit animations.
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
-import { playSound } from '../services/sounds';
+import { playSound, type SoundName } from '../services/sounds';
 
 type ToastTone = 'success' | 'error' | 'info';
 
@@ -16,10 +16,11 @@ interface ToastItem {
 }
 
 interface ToastApi {
-  show: (tone: ToastTone, title: string, message?: string, onOpen?: () => void) => void;
-  success: (title: string, message?: string, onOpen?: () => void) => void;
+  /** `sound` replaces the normal sound of the tone, for example 'trash' after a delete. */
+  show: (tone: ToastTone, title: string, message?: string, onOpen?: () => void, sound?: SoundName) => void;
+  success: (title: string, message?: string, onOpen?: () => void, sound?: SoundName) => void;
   error: (title: string, message?: string, onOpen?: () => void) => void;
-  info: (title: string, message?: string, onOpen?: () => void) => void;
+  info: (title: string, message?: string, onOpen?: () => void, sound?: SoundName) => void;
 }
 
 const ToastContext = createContext<ToastApi | null>(null);
@@ -38,9 +39,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const show = useCallback(
-    (tone: ToastTone, title: string, message?: string, onOpen?: () => void) => {
+    (tone: ToastTone, title: string, message?: string, onOpen?: () => void, sound?: SoundName) => {
       const id = nextId.current++;
-      playSound(TOAST_SOUNDS[tone]);
+      playSound(sound ?? TOAST_SOUNDS[tone]);
       setToasts((list) => [...list.slice(-3), { id, tone, title, message, onOpen }]);
       setTimeout(() => dismiss(id), tone === 'error' ? 6500 : 4000);
     },
@@ -50,9 +51,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const api = useMemo<ToastApi>(
     () => ({
       show,
-      success: (title, message, onOpen) => show('success', title, message, onOpen),
+      success: (title, message, onOpen, sound) => show('success', title, message, onOpen, sound),
       error: (title, message, onOpen) => show('error', title, message, onOpen),
-      info: (title, message, onOpen) => show('info', title, message, onOpen),
+      info: (title, message, onOpen, sound) => show('info', title, message, onOpen, sound),
     }),
     [show],
   );

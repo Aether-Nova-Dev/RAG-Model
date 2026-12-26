@@ -4,6 +4,7 @@ import { Check, ChevronRight, Delete, Eye, EyeOff, FolderInput, MoreHorizontal, 
 import NameDialog from './NameDialog';
 import { usePinnedChats } from '../hooks/usePinnedChats';
 import { CHAT_NAME_MAX, SECTION_NAME_MAX, useChatOrganizer } from '../hooks/useChatOrganizer';
+import { playSound } from '../services/sounds';
 import type { ConversationSummary } from '../types';
 
 interface ChatMenuProps {
@@ -151,7 +152,10 @@ export default function ChatMenu({ chat, userId, onDelete, onBusyChange, inTitle
         label="Section name"
         maxLength={SECTION_NAME_MAX}
         saveLabel="Create"
-        onSave={(name) => addSection(name, chat.id)}
+        onSave={(name) => {
+          addSection(name, chat.id);
+          playSound('added');
+        }}
         onClose={() => setDialog(null)}
       />
     </>

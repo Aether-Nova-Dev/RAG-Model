@@ -170,7 +170,7 @@ export default function AccountModal({ open, initialTab, user, onClose }: Accoun
     setBusy('purge');
     try {
       await deletePrivateCollection();
-      toast.success('Private vectors cleared', 'Your private search index was removed.');
+      toast.success('Private vectors cleared', 'Your private search index was removed.', undefined, 'trash');
     } catch {
       toast.error('Action failed', 'Could not clear private collection.');
     } finally {
@@ -182,7 +182,7 @@ export default function AccountModal({ open, initialTab, user, onClose }: Accoun
     setBusy('delete');
     try {
       await deleteMyAccount();
-      toast.info('Account deleted', 'Your account and private data have been removed.');
+      toast.info('Account deleted', 'Your account and private data have been removed.', undefined, 'trash');
       setConfirmDeleteOpen(false);
       onClose();
       navigate('/login', { replace: true });

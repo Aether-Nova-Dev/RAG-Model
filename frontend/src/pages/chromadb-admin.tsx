@@ -301,7 +301,7 @@ export default function ChromaDbAdminPage() {
     setDeleteError('');
     try {
       const res = await bulkDeleteChromaDocuments(deleteTargets);
-      toast.success('Vectors deleted', res.message);
+      toast.success('Vectors deleted', res.message, undefined, 'trash');
       setDeleteTargets(null);
       setSelectedKeys(new Set());
       if (detailOpen && detail && deleteTargets.some((t) => targetKey(t) === targetKey(detail))) {

@@ -281,7 +281,7 @@ export default function DocumentsPage() {
       await deleteDocument(deleteTarget.id);
       if (selectedId === deleteTarget.id) setSelectedId(null);
       setDocs((list) => (list ?? []).filter((d) => d.id !== deleteTarget.id));
-      toast.success('Deleted', `${deleteTarget.filename} and its search index were removed.`);
+      toast.success('Deleted', `${deleteTarget.filename} and its search index were removed.`, undefined, 'trash');
       setDeleteTarget(null);
       void loadCollections();
       void outlet?.refreshSidebar();
@@ -318,6 +318,8 @@ export default function DocumentsPage() {
       toast.success(
         'Deleted',
         `${deletedIds.size} document${deletedIds.size === 1 ? '' : 's'} removed.`,
+        undefined,
+        'trash',
       );
       setBulkDeleteConfirm(false);
     } else {

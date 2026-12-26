@@ -238,7 +238,7 @@ export default function DocumentDrawer({
       await deleteDocument(current.id);
       setConfirmDelete(false);
       onDeleted(current.id);
-      toast.success('Deleted', `${current.filename} and its search index were removed.`);
+      toast.success('Deleted', `${current.filename} and its search index were removed.`, undefined, 'trash');
     } catch (error) {
       toast.error('Delete failed', getErrorMessage(error));
     } finally {
