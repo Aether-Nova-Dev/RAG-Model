@@ -671,6 +671,7 @@ export default function ChatPage() {
           liveActive={liveOpen}
           onLiveStart={() => setLiveOpen(true)}
           onDictationStart={stopReading}
+          openedKey={`${conversationParam ?? ''}|${newParam ?? ''}`}
           placeholder="Ask anything about your documents"
           header={
             <div className="ws-composer__chips">

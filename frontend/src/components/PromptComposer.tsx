@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { ArrowUp, AudioLines, Loader2, Mic, Paperclip, Square, X } from 'lucide-react';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
+import { useTypeAnywhere } from '../hooks/useTypeAnywhere';
 import { useDictationSounds } from '../hooks/useVoiceSounds';
 
 export type PromptComposerStatus = 'ready' | 'submitted' | 'streaming' | 'error';
@@ -56,6 +57,8 @@ export interface PromptComposerProps {
   onLiveStart?: () => void;
   /** Dictation is about to open the microphone: the page should be silent. */
   onDictationStart?: () => void;
+  /** Set it on the chat page: the box takes the focus when this changes, and typing anywhere writes in it. */
+  openedKey?: string;
   className?: string;
 }
 
@@ -134,6 +137,7 @@ export function PromptComposer({
   liveActive = false,
   onLiveStart,
   onDictationStart,
+  openedKey,
   className,
 }: PromptComposerProps) {
   const [uncontrolled, setUncontrolled] = React.useState('');
@@ -160,6 +164,7 @@ export function PromptComposer({
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
   const optionRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
   const listboxId = React.useId();
+  useTypeAnywhere(textareaRef, openedKey !== undefined && !liveActive, openedKey ?? '');
 
   const voice = useVoiceRecorder({
     language: voiceLanguage,
