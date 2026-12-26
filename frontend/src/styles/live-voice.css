@@ -12,6 +12,11 @@
   animation: lv-dock-in var(--duration-base, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both;
 }
 
+/* Snow lies on top of the chat box: the bar stays clear above it, with the same calm gap. */
+.ws-composer-wrap[data-snow='on'] .lv-dock {
+  margin-bottom: 26px;
+}
+
 @keyframes lv-dock-in {
   from {
     opacity: 0;

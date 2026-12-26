@@ -654,7 +654,7 @@ export default function ChatPage() {
       </div>
 
       {/* Bottom Composer */}
-      <div className="ws-composer-wrap">
+      <div className="ws-composer-wrap" data-snow={outlet?.snowOn ? 'on' : undefined}>
         <LiveVoiceOverlay open={liveOpen} onClose={() => setLiveOpen(false)} ask={askLive} />
         <PromptComposer
           value={input}
