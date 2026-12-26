@@ -38,6 +38,26 @@
   color: var(--text);
 }
 
+/* Together with the sounds: a ring of light when it starts to listen, a small push when it heard you. */
+@keyframes lv-pill-listen {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
+  100% { box-shadow: 0 0 0 12px transparent; }
+}
+
+@keyframes lv-pill-heard {
+  0%, 100% { transform: none; }
+  40% { transform: scale(0.988); }
+}
+
+.lv-dock[data-state='listening'][data-muted='false'] .lv-pill {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  animation: lv-pill-listen 0.7s ease-out;
+}
+
+.lv-dock[data-state='transcribing'] .lv-pill {
+  animation: lv-pill-heard 0.22s ease-out;
+}
+
 /* 5-bar CSS audio level equalizer (GPU scaleY, updated via rAF) */
 .lv-bars {
   display: inline-flex;
@@ -375,7 +395,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lv-dock {
+  .lv-dock,
+  .lv-dock[data-state] .lv-pill {
     animation: none;
   }
 }

@@ -81,14 +81,15 @@ export const SOUNDS = {
   ],
   error: [tone(294, 294, 0, 0.15, 0.14), tone(220, 220, 0.12, 0.26, 0.14)],
   // live voice and dictation: short on purpose, see VOICE_CUE_MAX
-  liveOpen: [tone(220, 330, 0, 0.045, 0.136, 'triangle'), tone(220, 330, 0.065, 0.045, 0.136, 'triangle')],
-  liveListen: [tone(660, 660, 0, 0.055, 0.088), tone(990, 990, 0.045, 0.065, 0.088)],
-  liveHeard: [tone(520, 390, 0, 0.09, 0.095)],
+  liveOpen: [tone(330, 440, 0, 0.05, 0.12), tone(494, 660, 0.06, 0.055, 0.12)],
+  // your turn: two clear notes going up; heard you: the same going down
+  liveListen: [tone(659, 659, 0, 0.055, 0.12), tone(988, 988, 0.045, 0.07, 0.12), tone(1976, 1976, 0.045, 0.05, 0.012)],
+  liveHeard: [tone(784, 784, 0, 0.05, 0.1), tone(523, 523, 0.045, 0.07, 0.11)],
   liveThink: [tone(330, 350, 0, 0.09, 0.041)],
   liveMissed: [tone(392, 392, 0, 0.05, 0.095), tone(330, 330, 0.05, 0.06, 0.095)],
   liveMicOff: [tone(440, 300, 0, 0.09, 0.102)],
   liveMicOn: [tone(330, 520, 0, 0.09, 0.102)],
-  liveEnd: [tone(660, 660, 0, 0.09, 0.088), tone(440, 440, 0.08, 0.16, 0.088)],
+  liveEnd: [tone(784, 784, 0, 0.12, 0.09), tone(587, 587, 0.09, 0.14, 0.09), tone(392, 392, 0.19, 0.3, 0.1)],
   // snow
   snowThrow: [noise('bandpass', 450, 1300, 0, 0.26, 0.13, 0.5)],
   snowHit: [noise('lowpass', 900, 220, 0, 0.16, 0.24, 0.08), tone(140, 75, 0, 0.1, 0.12)],

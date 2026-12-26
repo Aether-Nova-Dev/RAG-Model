@@ -616,7 +616,7 @@ export default function ChatPage() {
 
                         {!turn.pending && (turn.text || turn.error) && (
                           <MessageActions>
-                            {turn.text && !turn.error && (
+                            {turn.text && !turn.error && !liveOpen && (
                               <ListenButton
                                 state={reader.readingId !== turn.id ? 'idle' : reader.preparing ? 'preparing' : 'reading'}
                                 onPress={() => reader.toggle(turn.id, turn.text)}

@@ -86,11 +86,12 @@ describe('sounds', () => {
     sounds.playSound('snowHit');
     expect(started).toHaveLength(0);
     sounds.playSound('liveHeard');
-    expect(started).toHaveLength(1);
+    const heard = sounds.SOUNDS.liveHeard.length;
+    expect(started).toHaveLength(heard);
     end();
     end(); // ending twice changes nothing
     sounds.playSound('click');
-    expect(started).toHaveLength(2);
+    expect(started).toHaveLength(heard + 1);
   });
 
   it('do not repeat the same sound too fast', async () => {

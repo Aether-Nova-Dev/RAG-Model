@@ -164,7 +164,7 @@ export function PromptComposer({
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
   const optionRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
   const listboxId = React.useId();
-  useTypeAnywhere(textareaRef, openedKey !== undefined && !liveActive, openedKey ?? '');
+  useTypeAnywhere(textareaRef, openedKey !== undefined, openedKey ?? '');
 
   const voice = useVoiceRecorder({
     language: voiceLanguage,
