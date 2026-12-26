@@ -1,0 +1,99 @@
+/* Chat history in the sidebar: bold names under clear day titles, along a thin line. */
+.ws-nav-item--open {
+  color: var(--ws-text);
+  font-weight: 600;
+}
+
+.ws-sidebar .ws-history {
+  margin: 2px 0 4px 17px;
+  padding-left: 9px;
+  border-left: 1.5px solid var(--ws-border-strong);
+}
+
+.ws-sidebar .ws-history__scroll {
+  gap: 1px;
+}
+
+.ws-sidebar .ws-history__label {
+  padding: 12px 8px 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ws-text-secondary);
+}
+
+.ws-sidebar .ws-history__scroll > :first-child.ws-history__label,
+.ws-sidebar .ws-history__scroll > :first-child > .ws-history__label {
+  padding-top: 4px;
+}
+
+.ws-sidebar .ws-thread-row {
+  position: relative;
+  transition: background 0.15s ease;
+}
+
+.ws-sidebar .ws-thread-row__btn {
+  padding: 7px 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--ws-text) 86%, transparent);
+}
+
+.ws-sidebar .ws-thread-row:hover .ws-thread-row__btn {
+  color: var(--ws-text);
+}
+
+.ws-sidebar .ws-thread-row--active {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.ws-sidebar .ws-thread-row--active .ws-thread-row__btn {
+  color: var(--ws-text);
+  font-weight: 650;
+}
+
+/* The open chat has a mark at its left edge. */
+.ws-sidebar .ws-thread-row--active::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.ws-sidebar .ws-thread-row--unread .ws-thread-row__btn {
+  color: var(--ws-text);
+  font-weight: 700;
+}
+
+.ws-sidebar .ws-history__all {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--ws-border-strong);
+  font-weight: 600;
+  color: var(--ws-text);
+}
+
+.ws-sidebar .ws-history__count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  font-weight: 700;
+  color: var(--ws-text);
+}
+
+/* With a mouse, a name uses the whole row; it makes room for the "..." button only on hover. */
+@media (hover: hover) {
+  .ws-sidebar .ws-thread-row .chat-menu__trigger {
+    position: absolute;
+    right: 4px;
+  }
+
+  .ws-sidebar .ws-thread-row:hover .ws-thread-row__btn,
+  .ws-sidebar .ws-thread-row:focus-within .ws-thread-row__btn,
+  .ws-sidebar .ws-thread-row.is-menu-open .ws-thread-row__btn {
+    padding-right: 34px;
+  }
+}

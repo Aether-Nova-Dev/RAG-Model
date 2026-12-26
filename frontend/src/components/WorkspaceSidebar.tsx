@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { splitPinned, usePinnedChats } from '../hooks/usePinnedChats';
 import { splitSections, useChatOrganizer } from '../hooks/useChatOrganizer';
+import { groupByDate } from '../utils/chatDates';
 import AetherMark from './AetherMark';
 import NotificationBell from './NotificationBell';
 import ChatRow from './ChatRow';
@@ -303,7 +304,7 @@ export default function WorkspaceSidebar({
 
             <button
               type="button"
-              className="ws-nav-item"
+              className={historyOpen ? 'ws-nav-item ws-nav-item--open' : 'ws-nav-item'}
               onClick={() => setHistoryOpen((v) => !v)}
               aria-expanded={historyOpen}
             >
@@ -336,10 +337,12 @@ export default function WorkspaceSidebar({
                         )}
                       </div>
                     ))}
-                    {recentItems.length > 0 && (pinnedItems.length > 0 || shownGroups.length > 0) && (
-                      <div className="ws-history__label">Recent</div>
-                    )}
-                    {recentItems.map(renderChat)}
+                    {groupByDate(recentItems).map(({ label, items }) => (
+                      <div key={label} role="group" aria-label={label}>
+                        <div className="ws-history__label">{label}</div>
+                        {items.map(renderChat)}
+                      </div>
+                    ))}
                   </div>
                 )}
                 {conversations.length > 0 && (
