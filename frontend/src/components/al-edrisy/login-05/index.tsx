@@ -93,6 +93,7 @@ export function LoginForm05({
           <Snowfall
             pileSelector=".login-google"
             softSelector="[data-snow-soft]"
+            groundHeight={44}
             backClassName="login-snow"
             className="login-snow login-snow--front"
           />
@@ -159,7 +160,7 @@ export function LoginForm05({
           </p>
         </motion.div>
 
-        <footer className="login-foot">© {new Date().getFullYear()} Aether Link</footer>
+        <footer className="login-foot" data-snow-clear>© {new Date().getFullYear()} Aether Link</footer>
       </section>
 
       {/* The pipeline animation, on the dots of the home page. */}
