@@ -1,0 +1,85 @@
+/* Sounds: switch and volume in the settings window. */
+.account-sounds {
+  display: grid;
+  gap: 10px;
+}
+
+.account-sounds__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.account-sounds__switch {
+  flex: none;
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ws-text) 20%, transparent);
+  transition: background 0.2s ease;
+}
+
+.account-sounds__switch > span {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  transition: transform 0.2s ease;
+}
+
+.account-sounds__switch[aria-checked='true'] {
+  background: var(--accent);
+}
+
+.account-sounds__switch[aria-checked='true'] > span {
+  transform: translateX(16px);
+}
+
+.account-sounds__switch:focus-visible,
+.account-sounds__volume input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.account-sounds__volume {
+  display: grid;
+  grid-template-columns: auto 1fr 38px;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--ws-text-secondary);
+}
+
+.account-sounds__volume > span:last-child {
+  text-align: right;
+}
+
+.account-sounds__volume input {
+  width: 100%;
+  height: 16px;
+  border-radius: 999px;
+  accent-color: var(--accent);
+}
+
+.account-sounds__volume:has(input:disabled) {
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-sounds__switch,
+  .account-sounds__switch > span {
+    transition: none;
+  }
+}
+
+/* Phones have little room in the top bar: the button stays in the chat and on the login page.
+   Everywhere else the switch in Settings does the same. */
+@media (max-width: 640px) {
+  :not(.ws-topbar__actions, .login-bar__end) > .ws-sound-toggle {
+    display: none;
+  }
+}

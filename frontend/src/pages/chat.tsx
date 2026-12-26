@@ -27,6 +27,7 @@ import AnswerSources from '../components/AnswerSources';
 import AnswerSteps from '../components/AnswerSteps';
 import ChatMenu from '../components/ChatMenu';
 import ChatWelcome from '../components/ChatWelcome';
+import SoundToggle from '../components/SoundToggle';
 import ThemeToggle from '../components/ThemeToggle';
 import { useChatOrganizer } from '../hooks/useChatOrganizer';
 import EvidenceInspector from '../components/EvidenceInspector';
@@ -468,6 +469,7 @@ export default function ChatPage() {
               <span>Sources ({latestSources.length})</span>
             </button>
           )}
+          <SoundToggle />
           <ThemeToggle />
           {conversationId && (
             <button

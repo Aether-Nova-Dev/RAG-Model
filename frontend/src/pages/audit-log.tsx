@@ -36,6 +36,7 @@ import { getErrorMessage } from '../services/api';
 import { formatAuditReason } from '../utils/auditReason';
 import { formatDate, relativeTime } from '../utils/format';
 import type { AuditEventType, AuditLogPage } from '../types';
+import SoundToggle from '../components/SoundToggle';
 import ThemeToggle from '../components/ThemeToggle';
 
 const PAGE_SIZE = 25;
@@ -213,6 +214,7 @@ export default function AuditLogPage() {
               <RefreshCw className={loading || refreshing ? 'size-3.5 animate-spin' : 'size-3.5'} aria-hidden="true" />
               <span className="max-sm:sr-only">{refreshing ? 'Refreshing…' : 'Refresh'}</span>
             </Button>
+            <SoundToggle />
             <ThemeToggle />
           </>
         }

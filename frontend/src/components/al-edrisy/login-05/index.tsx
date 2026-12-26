@@ -8,6 +8,7 @@ import AetherMark from '@/components/AetherMark';
 import Alert from '@/components/Alert';
 import DotGrid from '@/components/DotGrid';
 import LogoSnow from '@/components/LogoSnow';
+import SoundToggle from '@/components/SoundToggle';
 import ThemeToggle from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
 import { Snowfall } from '@/components/ui/snowfall';
@@ -118,6 +119,7 @@ export function LoginForm05({
             >
               <Snowflake size={16} aria-hidden="true" />
             </button>
+            <SoundToggle />
             <ThemeToggle />
           </div>
         </header>

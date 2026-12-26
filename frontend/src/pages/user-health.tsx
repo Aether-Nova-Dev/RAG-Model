@@ -46,6 +46,7 @@ import { fetchUserHealth, setStorageLimit, unquarantineUser, wipeUser } from '..
 import { getErrorMessage } from '../services/api';
 import { formatBytes, formatDate, formatMegabytes, relativeTime } from '../utils/format';
 import type { AdminUserAction, UserHealth, UserHealthReport, WipeSummary } from '../types';
+import SoundToggle from '../components/SoundToggle';
 import ThemeToggle from '../components/ThemeToggle';
 
 const PAGE_SIZE = 25;
@@ -350,6 +351,7 @@ export default function UserHealthPage() {
               <RefreshCw className={loading || refreshing ? 'size-3.5 animate-spin' : 'size-3.5'} aria-hidden="true" />
               <span className="max-sm:sr-only">{refreshing ? 'Refreshing…' : 'Refresh'}</span>
             </Button>
+            <SoundToggle />
             <ThemeToggle />
           </>
         }

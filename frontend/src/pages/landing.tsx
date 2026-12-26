@@ -23,6 +23,7 @@ import Magnet from '../components/Magnet';
 import PillNav, { type PillNavItem } from '../components/PillNav';
 import { HighlightedExcerpt } from '../components/SourcesPanel';
 import { AETHER_TECH_LOGOS } from '../components/TechLogos';
+import SoundToggle from '../components/SoundToggle';
 import ThemeToggle from '../components/ThemeToggle';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useSession } from '../hooks/useSession';
@@ -492,6 +493,7 @@ export default function LandingPage() {
           </div>
 
           <div className="landing-pill-actions">
+            <SoundToggle />
             <ThemeToggle />
 
             {isAuthenticated ? (

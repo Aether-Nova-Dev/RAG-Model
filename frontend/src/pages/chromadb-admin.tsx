@@ -57,6 +57,7 @@ import type {
   ChromaIntegrityReport,
   ChromaStatus,
 } from '../types';
+import SoundToggle from '../components/SoundToggle';
 import ThemeToggle from '../components/ThemeToggle';
 
 type TabKey = 'public' | 'private' | 'config' | 'integrity' | 'ocr';
@@ -405,6 +406,7 @@ export default function ChromaDbAdminPage() {
               <Plug className={reconnecting ? 'size-3.5 animate-pulse' : 'size-3.5'} aria-hidden="true" />
               <span>{reconnecting ? 'Reconnecting…' : 'Reconnect'}</span>
             </Button>
+            <SoundToggle />
             <ThemeToggle />
           </>
         }

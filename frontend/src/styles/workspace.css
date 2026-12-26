@@ -176,11 +176,13 @@
   color: var(--ws-text);
 }
 
+.ws-sound-toggle.is-on,
 .ws-snow-toggle.is-on {
   color: var(--ws-violet);
   background: var(--bg-active);
 }
 
+.ws-sound-toggle.is-on:hover,
 .ws-snow-toggle.is-on:hover {
   color: var(--ws-violet);
 }

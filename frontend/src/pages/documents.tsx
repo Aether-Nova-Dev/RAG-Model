@@ -51,6 +51,7 @@ import { getErrorMessage } from '../services/api';
 import { fileKind } from '../utils/format';
 import { cn } from '@/lib/utils';
 import type { Collection, Document } from '../types';
+import SoundToggle from '../components/SoundToggle';
 import ThemeToggle from '../components/ThemeToggle';
 
 type Filter = 'all' | 'mine' | 'shared' | 'failed';
@@ -462,6 +463,7 @@ export default function DocumentsPage() {
                 />
                 <span className="max-sm:sr-only">{refreshing ? 'Refreshing…' : 'Refresh'}</span>
               </Button>
+            <SoundToggle />
             <ThemeToggle />
             </>
           }

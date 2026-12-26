@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { MessageSquare, PanelLeft, Pin, Search, X } from 'lucide-react';
 import { GlassToolbar } from '../components/glass';
+import SoundToggle from '../components/SoundToggle';
 import ThemeToggle from '../components/ThemeToggle';
 import ChatMenu from '../components/ChatMenu';
 import { Button } from '@/components/ui/button';
@@ -93,6 +94,7 @@ export default function AllChatsPage() {
         }
         right={
           <>
+            <SoundToggle />
             <ThemeToggle />
           </>
         }
