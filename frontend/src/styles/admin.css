@@ -360,3 +360,60 @@ button.admin-stat:focus-visible {
     transition: none;
   }
 }
+
+/* Sliders on System Settings: a clear line in both themes instead of the browser's white one. */
+.setting-range {
+  height: 18px;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.setting-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--ws-text) 16%, transparent);
+}
+
+.setting-range::-moz-range-track {
+  height: 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--ws-text) 16%, transparent);
+}
+
+.setting-range::-moz-range-progress {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--accent);
+}
+
+.setting-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border: 3px solid var(--ws-surface);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.setting-range::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: 3px solid var(--ws-surface);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.setting-range:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.setting-range:disabled {
+  cursor: default;
+  opacity: 0.5;
+}

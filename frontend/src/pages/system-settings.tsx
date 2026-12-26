@@ -16,7 +16,10 @@ import {
 } from 'lucide-react';
 import type { WorkspaceContextValue } from '../layouts/AppLayout';
 import { GlassToolbar } from '../components/glass';
+import SoundToggle from '../components/SoundToggle';
+import ThemeToggle from '../components/ThemeToggle';
 import { useToast } from '../components/Toast';
+import { useRefresh } from '../hooks/useRefresh';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import ContentSkeleton from '@/components/al-edrisy/content-skeleton';
@@ -106,6 +109,8 @@ export default function SystemSettingsPage() {
     void loadSettings();
   }, [loadSettings]);
 
+  const [refreshing, refresh] = useRefresh(loadSettings);
+
   const isDirty = useMemo(() => {
     if (!settings) return false;
     return (
@@ -131,7 +136,7 @@ export default function SystemSettingsPage() {
         default_top_k: clampedTopK,
       });
       hydrateDraft(updated);
-      toast.success('Settings saved', 'Search strategy and retrieval thresholds have been updated.');
+      toast.success('Settings saved', 'Search strategy and retrieval thresholds have been updated.', undefined, 'adminDone');
     } catch (err) {
       const msg = getErrorMessage(err, 'Could not save search settings.');
       setError(msg);
@@ -147,7 +152,7 @@ export default function SystemSettingsPage() {
     try {
       const reset = await resetSearchSettings();
       hydrateDraft(reset);
-      toast.success('Defaults restored', 'Search settings were reset to environment defaults.');
+      toast.success('Defaults restored', 'Search settings were reset to environment defaults.', undefined, 'adminDone');
     } catch (err) {
       const msg = getErrorMessage(err, 'Could not reset search settings.');
       setError(msg);
@@ -179,6 +184,7 @@ export default function SystemSettingsPage() {
               variant="outline"
               size="icon"
               className="size-8 rounded-lg"
+              data-sidebar-toggle
               aria-label="Toggle sidebar"
               onClick={() => outlet?.toggleSidebar()}
             >
@@ -204,11 +210,11 @@ export default function SystemSettingsPage() {
               variant="outline"
               size="sm"
               className="rounded-lg"
-              onClick={() => void loadSettings()}
-              disabled={busy}
+              onClick={refresh}
+              disabled={busy || refreshing}
             >
-              <RefreshCw className={loading ? 'size-3.5 animate-spin' : 'size-3.5'} aria-hidden="true" />
-              <span>Refresh</span>
+              <RefreshCw className={loading || refreshing ? 'size-3.5 animate-spin' : 'size-3.5'} aria-hidden="true" />
+              <span className="max-sm:sr-only">{refreshing ? 'Refreshing…' : 'Refresh'}</span>
             </Button>
             <Button
               type="button"
@@ -218,13 +224,15 @@ export default function SystemSettingsPage() {
               disabled={!isDirty || busy}
             >
               <Save className="size-3.5" aria-hidden="true" />
-              <span>{saving ? 'Saving…' : 'Save changes'}</span>
+              <span className="max-sm:sr-only">{saving ? 'Saving…' : 'Save changes'}</span>
             </Button>
+            <SoundToggle />
+            <ThemeToggle />
           </>
         }
       />
 
-      <div className="mx-auto w-full max-w-4xl space-y-5 px-5 py-5 sm:px-8">
+      <div data-snow-soft className="mx-auto w-full max-w-6xl space-y-5 px-5 py-5 pb-24 sm:px-8">
         <p className="text-sm text-muted-foreground fade-up">
           Configure the default retrieval search strategy and relevance thresholds applied across chat and document search.
         </p>
@@ -249,7 +257,7 @@ export default function SystemSettingsPage() {
           <>
             {/* Search Strategy Card */}
             <section
-              className="panel card-in space-y-4 rounded-xl border border-border bg-card p-5"
+              className="admin-panel space-y-4 p-5"
               aria-labelledby="search-strategy-heading"
             >
               <div className="flex items-center gap-2">
@@ -275,7 +283,7 @@ export default function SystemSettingsPage() {
                   return (
                     <label
                       key={strategy.id}
-                      className={`group relative flex cursor-pointer flex-col gap-2.5 rounded-xl border p-4 transition-colors ${
+                      className={`group relative flex cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary flex-col gap-2.5 rounded-xl border p-4 transition-colors ${
                         selected
                           ? 'border-primary bg-primary/[0.04] ring-1 ring-primary/30'
                           : 'border-border bg-background/40 hover:border-foreground/25 hover:bg-muted/30'
@@ -302,9 +310,15 @@ export default function SystemSettingsPage() {
                           <Icon className="size-4" />
                         </span>
                         {selected && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--success)]">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                              settings && settings.search_mode !== strategy.id
+                                ? 'border-[var(--warn-border)] bg-[var(--warn-bg)] text-[var(--warn)]'
+                                : 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)]'
+                            }`}
+                          >
                             <Check className="size-3" aria-hidden="true" />
-                            Active
+                            {settings && settings.search_mode !== strategy.id ? 'Not saved' : 'Active'}
                           </span>
                         )}
                       </div>
@@ -324,7 +338,7 @@ export default function SystemSettingsPage() {
 
             {/* Retrieval Tuning Card */}
             <section
-              className="panel card-in space-y-5 rounded-xl border border-border bg-card p-5"
+              className="admin-panel space-y-5 p-5"
               aria-labelledby="retrieval-tuning-heading"
             >
               <div>
@@ -359,7 +373,7 @@ export default function SystemSettingsPage() {
                     value={minSimilarity}
                     onChange={(e) => setMinSimilarity(Number.parseFloat(e.target.value))}
                     disabled={saving || resetting}
-                    className="h-2 w-full cursor-pointer accent-primary"
+                    className="setting-range w-full"
                   />
                   <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
                     <span>0% (Broad)</span>
@@ -394,7 +408,7 @@ export default function SystemSettingsPage() {
                     value={minKeywordRelevance}
                     onChange={(e) => setMinKeywordRelevance(Number.parseFloat(e.target.value))}
                     disabled={saving || resetting}
-                    className="h-2 w-full cursor-pointer accent-primary"
+                    className="setting-range w-full"
                   />
                   <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
                     <span>0% (Broad)</span>
@@ -437,7 +451,7 @@ export default function SystemSettingsPage() {
             {/* Active Vector Engine Read-Only Info Strip */}
             {settings && (
               <section
-                className="rounded-xl border border-border bg-card"
+                className="admin-panel"
                 aria-label="Active Vector Engine"
               >
                 <div className="flex items-center gap-2 border-b border-border px-5 py-3">
@@ -497,7 +511,7 @@ export default function SystemSettingsPage() {
             )}
 
             {/* Footer Action Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 admin-panel px-5 py-3.5">
               <p className="text-xs text-muted-foreground">
                 {isDirty
                   ? 'You have unsaved changes. Save to apply them across all queries.'

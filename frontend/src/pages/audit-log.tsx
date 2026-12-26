@@ -61,6 +61,8 @@ const EXTRA_EVENT_LABELS: Record<string, string> = {
   user_wipe_completed: 'User data wiped',
   user_wipe_failed: 'User wipe failed',
   user_storage_limit_changed: 'Storage limit changed',
+  system_settings_updated: 'Search settings changed',
+  system_settings_reset: 'Search settings reset',
 };
 
 const ALL_EVENT_FILTER_OPTIONS: Array<[string, string]> = [
