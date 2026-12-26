@@ -1,287 +1,172 @@
-/* Live voice screen (AL-428), after the Dawn AI orb. It opens in the page area in place of the
-   chat: the chat fades out, the orb sits in the middle and everything moves with transforms and
-   opacity only, so it stays smooth. */
+/* Live voice ambient dock (AL-428) — Aether Link Obsidian-Zinc & Indigo-Violet design system.
+   Sits directly above PromptComposer so the chat thread, citations, and input stay interactive. */
 
-.ws-main > .ws-main__page,
-.ws-main > .snow-front {
-  transition: opacity 0.28s ease, visibility 0s;
-}
-
-.ws-main[data-live='on'] > .ws-main__page,
-.ws-main[data-live='on'] > .snow-front {
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.28s ease, visibility 0s linear 0.28s;
-}
-
-.lv-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 40;
-  overflow: hidden;
-  --lv-glass: rgb(255 255 255 / 0.07);
-  --lv-glass-border: rgb(255 255 255 / 0.14);
-  --lv-text: #f1f5f9;
-  --lv-soft: #a5b0c5;
-  background: radial-gradient(circle at 50% 46%, rgb(64 84 255 / 0.17) 0%, transparent 58%);
-  color: var(--lv-text);
-  user-select: none;
-  animation: lv-fade-in 0.3s ease both;
-}
-
-:root[data-theme='light'] .lv-overlay {
-  --lv-glass: rgb(255 255 255 / 0.86);
-  --lv-glass-border: var(--ws-border-strong);
-  --lv-text: var(--ws-text);
-  --lv-soft: var(--ws-text-secondary);
-}
-
-/* Outside the app shell (no page area): cover the window. */
-body > .lv-overlay {
-  position: fixed;
-  z-index: 1000;
-  background-color: var(--ws-canvas);
-}
-
-.lv-overlay--leaving {
-  pointer-events: none;
-  animation: lv-leave 0.24s ease both;
-}
-
-@keyframes lv-fade-in {
-  from { opacity: 0; }
-}
-
-@keyframes lv-leave {
-  to { opacity: 0; }
-}
-
-.lv-stage {
-  position: absolute;
-  inset: 0;
-}
-
-/* The orb is in the exact middle. When a reply comes in, it glides up to make room. */
-.lv-orb-wrap {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: min(110vh, 100%);
-  height: min(54vh, 92vw);
-  display: grid;
-  place-items: center;
-  transform: translate(-50%, -54%);
-  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
-}
-
-.lv-overlay[data-talking='true'] .lv-orb-wrap {
-  transform: translate(-50%, -76%) scale(0.84);
-}
-
-/* A reply is on screen: the orb steps back further, so the text has room. */
-.lv-overlay[data-has-reply] .lv-orb-wrap {
-  transform: translate(-50%, -92%) scale(0.62);
-}
-
-/* The orb shakes a little when it starts to listen and when it has heard you. */
-@keyframes lv-buzz-listen {
-  0%, 100% { translate: 0 0; }
-  20% { translate: -2.5px 0; }
-  40% { translate: 2.5px 0; }
-  60% { translate: -1.5px 0; }
-  80% { translate: 1px 0; }
-}
-
-@keyframes lv-buzz-heard {
-  0%, 100% { translate: 0 0; }
-  35% { translate: 0 2.5px; }
-  70% { translate: 0 -1px; }
-}
-
-.lv-overlay[data-state='listening'] .lv-orb-wrap {
-  animation: lv-buzz-listen 0.3s ease-out;
-}
-
-.lv-overlay[data-state='transcribing'] .lv-orb-wrap {
-  animation: lv-buzz-heard 0.26s ease-out;
-}
-
-.lv-orb {
+.lv-dock {
   width: 100%;
-  height: 100%;
-}
-
-.lv-text {
-  position: absolute;
-  top: calc(50% + min(23vh, 38vw));
-  right: 16px;
-  left: 16px;
+  max-width: 780px;
+  margin: 0 auto 10px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
+  gap: 8px;
+  font-family: var(--font-sans);
+  animation: lv-dock-in var(--duration-base, 180ms) var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both;
 }
 
-.lv-overlay[data-talking='true'] .lv-text {
-  transform: translateY(max(-17vh, -34vw));
+@keyframes lv-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
-.lv-overlay[data-has-reply] .lv-text {
-  transform: translateY(max(-27vh, -46vw));
-}
-
-/* No WebGL: a simple glowing sphere that pulses with the level. */
-.lv-orb-fallback {
-  width: min(28vh, 40vw);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  cursor: pointer;
-  background:
-    radial-gradient(circle at 50% 50%, rgb(140 230 255 / 0.95) 0%, rgb(60 120 255 / 0.55) 28%, transparent 60%),
-    conic-gradient(from 0deg, #00f3ff, #9478ff, #f25bd0, #ff9a3c, #00f3ff);
-  box-shadow: 0 0 60px rgb(0 243 255 / 0.35), inset 0 0 40px rgb(0 0 0 / 0.5);
-  transition: transform 60ms linear;
-}
-
-.lv-label {
-  min-height: 1.3em;
-  font-size: 21px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-}
-
-/* Every new state fades in. */
-.lv-label > span {
-  display: block;
-  animation: lv-word 0.35s ease both;
-}
-
-.lv-label--error {
-  color: var(--ws-red);
-}
-
-.lv-you {
-  min-height: 1.5em;
-  max-width: min(680px, 100%);
-  margin: 0;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  text-align: center;
-  font-size: 16px;
-  line-height: 1.5;
-  color: var(--lv-soft);
-}
-
-/* The reply sits on glass and scrolls in its own panel, which follows the voice. Fades at the top
-   and bottom show that there is more text. */
-.lv-reply-panel {
+.lv-pill {
   display: flex;
-  width: min(720px, 100%);
-  max-height: max(110px, calc(52vh - 240px));
-  overflow: hidden;
-  border: 1px solid var(--lv-glass-border);
-  border-radius: 18px;
-  background: var(--lv-glass);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  animation: lv-word 0.35s ease both;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--glass-drawer-bg);
+  -webkit-backdrop-filter: blur(12px) saturate(115%);
+  backdrop-filter: blur(12px) saturate(115%);
+  box-shadow: 0 8px 24px -8px rgb(9 9 11 / 18%), 0 1px 3px rgb(9 9 11 / 8%);
+  color: var(--text);
 }
 
-.lv-reply {
-  position: relative; /* offsetTop of the spoken sentence is measured from here */
+/* 5-bar CSS audio level equalizer (GPU scaleY, updated via rAF) */
+.lv-bars {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5px;
+  height: 18px;
+  width: 24px;
+  flex-shrink: 0;
+}
+
+.lv-bar {
+  display: block;
+  width: 3px;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transform: scaleY(0.22);
+  transform-origin: center;
+  will-change: transform;
+  transition: background-color var(--duration-fast, 140ms) ease;
+}
+
+.lv-dock[data-state='thinking'] .lv-bar,
+.lv-dock[data-state='transcribing'] .lv-bar {
+  background: var(--beam-stop);
+}
+
+.lv-dock[data-state='speaking'] .lv-bar {
+  background: linear-gradient(180deg, var(--beam-start), var(--beam-stop));
+}
+
+.lv-dock[data-state='error'] .lv-bar {
+  background: var(--danger);
+}
+
+.lv-dock[data-muted='true'] .lv-bar {
+  background: var(--muted);
+}
+
+/* Crisp state label */
+.lv-status {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+.lv-status--thinking,
+.lv-status--transcribing {
+  color: var(--beam-stop);
+}
+
+.lv-status--speaking {
+  color: var(--accent-text);
+}
+
+.lv-status--error {
+  color: var(--danger);
+}
+
+.lv-dock[data-muted='true'] .lv-status {
+  color: var(--warn);
+}
+
+.lv-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  flex-shrink: 0;
+}
+
+/* Single-line truncated transcript / reply / prompt */
+.lv-text {
   flex: 1;
   min-width: 0;
-  min-height: 0;
-  padding: 14px 20px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  text-align: center;
-  font-size: 18px;
+  margin: 0;
+  font-size: var(--text-sm, 0.84375rem);
+  line-height: 1.35;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lv-text--active {
+  color: var(--text);
   font-weight: 500;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  user-select: text;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--lv-text) 28%, transparent) transparent;
-  --lv-fade-top: #000;
-  --lv-fade-bottom: #000;
-  -webkit-mask-image: linear-gradient(to bottom, var(--lv-fade-top) 0, #000 32px, #000 calc(100% - 32px), var(--lv-fade-bottom) 100%);
-  mask-image: linear-gradient(to bottom, var(--lv-fade-top) 0, #000 32px, #000 calc(100% - 32px), var(--lv-fade-bottom) 100%);
 }
 
-.lv-reply-panel[data-above] .lv-reply {
-  --lv-fade-top: transparent;
-}
-
-.lv-reply-panel[data-below] .lv-reply {
-  --lv-fade-bottom: transparent;
-}
-
-/* Long answers read better left-aligned and a little smaller. */
-.lv-reply[data-long] {
-  text-align: left;
-  font-size: 16.5px;
-}
-
-/* What has been said steps back, the sentence being spoken stands out, the rest waits. */
-.lv-reply__done {
-  color: color-mix(in srgb, var(--lv-text) 58%, transparent);
-}
-
-.lv-reply__now {
-  color: var(--lv-text);
-  font-weight: 600;
-}
-
-.lv-reply__next {
-  color: color-mix(in srgb, var(--lv-text) 78%, transparent);
-}
-
-.lv-word {
-  animation: lv-word 0.45s ease both;
-}
-
-@keyframes lv-word {
-  from { opacity: 0; }
-}
-
+/* Controls cluster */
 .lv-controls {
-  position: absolute;
-  right: 0;
-  bottom: 52px;
-  left: 0;
-  display: flex;
-  justify-content: center;
-  gap: 16px;
-  width: fit-content;
-  margin: 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .lv-btn {
-  width: 52px;
-  height: 52px;
+  width: 32px;
+  height: 32px;
   border-radius: 999px;
-  border: 1px solid var(--lv-glass-border);
-  background: var(--lv-glass);
-  color: var(--lv-text);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background 140ms ease, transform 120ms ease, opacity 140ms ease;
+  transition:
+    background-color var(--duration-fast, 140ms) ease,
+    border-color var(--duration-fast, 140ms) ease,
+    color var(--duration-fast, 140ms) ease,
+    transform 100ms ease,
+    opacity var(--duration-fast, 140ms) ease;
 }
 
-.lv-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--lv-text) 14%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .lv-btn:hover:not(:disabled) {
+    background: var(--bg-hover);
+    color: var(--text);
+  }
 }
 
 .lv-btn:active:not(:disabled) {
-  transform: scale(0.94);
+  transform: scale(0.95);
 }
 
 .lv-btn:disabled {
@@ -290,35 +175,147 @@ body > .lv-overlay {
 }
 
 .lv-btn:focus-visible {
-  outline: 2px solid #7dd3fc;
-  outline-offset: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-.lv-btn--on {
-  background: rgb(113 63 18 / 0.6);
-  border-color: rgb(250 204 21 / 0.5);
-  color: #fde68a;
+.lv-btn--muted {
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+  color: var(--warn);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lv-btn--muted:hover:not(:disabled) {
+    background: var(--warn-bg);
+    color: var(--warn);
+    filter: brightness(0.97);
+  }
+}
+
+.lv-btn--stop {
+  background: var(--bg-subtle);
+  border-color: var(--border);
+  color: var(--text);
 }
 
 .lv-btn--end {
-  background: #dc2626;
-  border-color: #dc2626;
-  color: #fff;
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger);
 }
 
-.lv-btn--end:hover:not(:disabled) {
-  background: #b91c1c;
+@media (hover: hover) and (pointer: fine) {
+  .lv-btn--end:hover:not(:disabled) {
+    background: var(--danger-solid);
+    border-color: var(--danger-solid);
+    color: #ffffff;
+  }
 }
 
-.lv-hint {
-  position: absolute;
-  right: 0;
-  bottom: 20px;
-  left: 0;
-  text-align: center;
-  font-size: 12px;
-  color: var(--lv-soft);
-  pointer-events: none;
+/* Inline compact notice banner above the pill */
+.lv-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-surface, 10px);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  box-shadow: 0 6px 18px -6px rgb(9 9 11 / 12%);
+  color: var(--text);
+}
+
+.lv-notice--error {
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+}
+
+.lv-notice--warning {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+}
+
+.lv-notice--info {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.lv-notice__icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.lv-notice--error .lv-notice__icon { color: var(--danger); }
+.lv-notice--warning .lv-notice__icon { color: var(--warn); }
+.lv-notice--info .lv-notice__icon { color: var(--accent-text); }
+
+.lv-notice__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.lv-notice__title {
+  margin: 0;
+  font-size: var(--text-sm, 0.84375rem);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.lv-notice__message {
+  margin: 2px 0 0;
+  font-size: var(--text-xs, 0.75rem);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.lv-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.lv-notice__btn {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-button, 8px);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs, 0.75rem);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--duration-fast, 140ms) ease, transform 100ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lv-notice__btn:hover {
+    background: var(--bg-hover);
+  }
+}
+
+.lv-notice__btn:active {
+  transform: scale(0.97);
+}
+
+.lv-notice__btn--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lv-notice__btn--primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+}
+
+.lv-notice__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* "Live" button in the chat composer */
@@ -326,26 +323,31 @@ body > .lv-overlay {
   height: 30px;
   padding: 0 10px 0 8px;
   border-radius: 999px;
-  border: 1px solid var(--ws-border-strong);
+  border: 1px solid var(--border-strong);
   background: transparent;
-  color: var(--ws-text-secondary);
+  color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
   gap: 5px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  transition:
+    background-color var(--duration-fast, 140ms) ease,
+    color var(--duration-fast, 140ms) ease,
+    border-color var(--duration-fast, 140ms) ease;
 }
 
-.ws-live-btn:hover:not(:disabled) {
-  background: var(--ws-violet-soft);
-  border-color: var(--ws-violet);
-  color: var(--ws-text);
+@media (hover: hover) and (pointer: fine) {
+  .ws-live-btn:hover:not(:disabled) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--text);
+  }
 }
 
 .ws-live-btn:focus-visible {
-  outline: 2px solid var(--ws-violet);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -355,113 +357,25 @@ body > .lv-overlay {
 }
 
 .ws-live-btn--active {
-  background: var(--ws-violet);
-  border-color: var(--ws-violet);
-  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+/* ?voicedebug readout */
+.lv-debug {
+  margin: 0;
+  font: 11px/1.4 var(--font-mono);
+  color: var(--text-secondary);
+  padding: 6px 10px;
+  border-radius: var(--radius-badge, 6px);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  white-space: pre-wrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lv-overlay,
-  .lv-label > span,
-  .lv-reply-panel,
-  .lv-overlay[data-state] .lv-orb-wrap,
-  .lv-word {
+  .lv-dock {
     animation: none;
   }
-
-  .lv-orb-wrap,
-  .lv-text {
-    transition: none;
-  }
-}
-
-/* ?voicedebug readout: live mic / echo numbers for tuning */
-.lv-debug {
-  position: fixed;
-  left: 12px;
-  bottom: 10px;
-  margin: 0;
-  font: 11px/1.4 ui-monospace, Consolas, monospace;
-  color: #e2e8f0;
-  padding: 6px 8px;
-  border-radius: 8px;
-  background: rgb(10 14 32 / 0.6);
-  white-space: pre-wrap;
-  max-width: 60vw;
-}
-
-/* Plain-language problem notices */
-.lv-notice {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  max-width: min(560px, 90vw);
-  margin-top: 6px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  border: 1px solid rgb(255 255 255 / 0.12);
-  background: rgb(17 22 40 / 0.96);
-  text-align: left;
-  user-select: text;
-}
-
-.lv-notice--fatal {
-  padding: 18px 20px;
-}
-
-.lv-notice--error { border-color: rgb(248 113 113 / 0.5); }
-.lv-notice--warning { border-color: rgb(251 191 36 / 0.5); }
-.lv-notice--info { border-color: rgb(125 211 252 / 0.4); }
-
-.lv-notice__icon { flex: none; margin-top: 2px; }
-.lv-notice--error .lv-notice__icon { color: #f87171; }
-.lv-notice--warning .lv-notice__icon { color: #fbbf24; }
-.lv-notice--info .lv-notice__icon { color: #7dd3fc; }
-
-.lv-notice__title {
-  margin: 0 0 4px;
-  font-size: 15px;
-  font-weight: 700;
-  color: #f8fafc;
-}
-
-.lv-notice__message {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: #cbd5e1;
-}
-
-.lv-notice__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.lv-notice__btn {
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid rgb(255 255 255 / 0.2);
-  background: transparent;
-  color: #e2e8f0;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.lv-notice__btn:hover { background: rgb(255 255 255 / 0.1); }
-
-.lv-notice__btn--primary {
-  background: #f8fafc;
-  border-color: #f8fafc;
-  color: #0f172a;
-}
-
-.lv-notice__btn--primary:hover { background: #e2e8f0; }
-
-.lv-notice__btn:focus-visible {
-  outline: 2px solid #7dd3fc;
-  outline-offset: 2px;
 }

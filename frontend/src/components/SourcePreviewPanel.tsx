@@ -3,10 +3,12 @@
 // in the file; images show the picture with the text read from it.
 // The original file can only be opened by its owner (a backend security rule);
 // for other people's public files the panel shows the cited passage instead.
-import { Suspense, useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Download,
   ExternalLink,
@@ -23,7 +25,7 @@ import PageLoading from './PageLoading';
 import TxtViewer from './TxtViewer';
 import ImageViewer from './ImageViewer';
 import DocxViewer from './DocxViewer';
-import { HighlightedExcerpt } from './SourcesPanel';
+import { HighlightedExcerpt, pickClaimHighlight } from './SourcesPanel';
 import { fetchDocumentContent, getDocument, isViewableDocument } from '../services/documentService';
 import { statusOf } from '../services/api';
 import { extensionOf } from '../utils/format';
@@ -42,7 +44,18 @@ type Loaded =
 
 const WIDTH_KEY = 'aether.sourcePanelWidth';
 export const SOURCE_PANEL_MIN = 380;
-const SOURCE_PANEL_MAX_SHARE = 0.7;
+const SOURCE_PANEL_MAX_SHARE = 0.62;
+const MIN_CHAT_WIDTH = 440;
+
+function computeMaxPanelWidth(): number {
+  const vw = window.innerWidth || 1280;
+  const sidebarEl = document.querySelector<HTMLElement>('.ws-sidebar');
+  const sidebarWidth =
+    sidebarEl && sidebarEl.offsetParent !== null ? sidebarEl.getBoundingClientRect().width : 0;
+  const available = vw - sidebarWidth - MIN_CHAT_WIDTH;
+  const shareCap = Math.round(vw * SOURCE_PANEL_MAX_SHARE);
+  return Math.max(SOURCE_PANEL_MIN, Math.min(shareCap, Math.round(available)));
+}
 
 function kindOf(doc: Document, mime: string | null): FileKind {
   const type = (mime || doc.mime_type || '').toLowerCase();
@@ -103,6 +116,8 @@ interface SourcePreviewPanelProps {
   open: boolean;
   sources: ChatSource[];
   activeMarker: number | null;
+  /** Optional clicked claim text from an inline citation to highlight the matching line. */
+  claimText?: string | null;
   onSelect: (marker: number) => void;
   onClose: () => void;
   /** Open the file in the full page viewer (owner only). */
@@ -115,12 +130,17 @@ export default function SourcePreviewPanel({
   open,
   sources,
   activeMarker,
+  claimText = null,
   onSelect,
   onClose,
   onOpenFullViewer,
   onLayoutWidth,
 }: SourcePreviewPanelProps) {
-  const active = sources.find((s) => s.marker === activeMarker) ?? sources[0] ?? null;
+  const sortedSources = useMemo(
+    () => [...sources].sort((a, b) => a.marker - b.marker),
+    [sources],
+  );
+  const active = sortedSources.find((s) => s.marker === activeMarker) ?? sortedSources[0] ?? null;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // Was the passage found in the file? Kept per source, so a result from one
   // source can never show up while another is selected.
@@ -130,6 +150,7 @@ export default function SourcePreviewPanel({
   const [foundState, setFoundState] = useState<{ key: string; value: boolean } | null>(null);
   const found = foundState && foundState.key === activeKey ? foundState.value : null;
   const [passageOpen, setPassageOpen] = useState(true);
+  const passageTextRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(readWidth);
   const [wide, setWide] = useState(() => window.matchMedia?.('(min-width: 1100px)').matches ?? true);
   const [resizing, setResizing] = useState(false);
@@ -164,8 +185,8 @@ export default function SourcePreviewPanel({
     return () => query.removeEventListener?.('change', onChange);
   }, []);
 
-  const maxWidth = Math.round(window.innerWidth * SOURCE_PANEL_MAX_SHARE);
-  const shownWidth = expanded ? maxWidth : Math.min(width, maxWidth);
+  const maxWidth = computeMaxPanelWidth();
+  const shownWidth = expanded ? maxWidth : Math.max(SOURCE_PANEL_MIN, Math.min(width, maxWidth));
   useEffect(() => {
     onLayoutWidth?.(open && wide ? shownWidth : 0);
   }, [open, wide, shownWidth, onLayoutWidth]);
@@ -192,7 +213,7 @@ export default function SourcePreviewPanel({
       setResizing(true);
       setExpanded(false);
       const onMove = (e: PointerEvent) => {
-        const max = Math.round(window.innerWidth * SOURCE_PANEL_MAX_SHARE);
+        const max = computeMaxPanelWidth();
         setWidth(Math.min(max, Math.max(SOURCE_PANEL_MIN, startWidth + (startX - e.clientX))));
       };
       const stop = () => {
@@ -219,14 +240,35 @@ export default function SourcePreviewPanel({
     }
   }, [width, resizing]);
 
-  const reportFound = useCallback(
-    (value: boolean) => setFoundState({ key: activeKeyRef.current, value }),
-    [],
+  const reportFound = useCallback((value: boolean) => {
+    const key = activeKeyRef.current;
+    setFoundState((prev) => (prev && prev.key === key && prev.value === value ? prev : { key, value }));
+  }, []);
+
+  const effectiveHighlight = useMemo(
+    () => (active ? pickClaimHighlight(active.text, claimText, active.highlight) : null),
+    [active?.text, active?.highlight, claimText],
   );
+
+  const passage = useMemo(
+    () => (active ? { text: active.text, highlight: effectiveHighlight } : { text: '', highlight: null }),
+    [active?.text, effectiveHighlight],
+  );
+
+  // Scroll the highlighted sentence into view inside "Cited passage" whenever the citation changes.
+  useEffect(() => {
+    if (!open || !passageOpen || !effectiveHighlight) return;
+    const frame = window.requestAnimationFrame(() => {
+      passageTextRef.current?.querySelector('mark')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open, passageOpen, activeKey, effectiveHighlight]);
 
   if (!open || !active) return null;
 
-  const passage = { text: active.text, highlight: active.highlight ?? null };
+  const activeIndex = sortedSources.findIndex((s) => s.marker === active.marker);
+  const prevSource = activeIndex > 0 ? sortedSources[activeIndex - 1] : null;
+  const nextSource = activeIndex >= 0 && activeIndex < sortedSources.length - 1 ? sortedSources[activeIndex + 1] : null;
   const pageLabel = active.page != null ? `page ${active.page}` : null;
 
   let status: string | null = null;
@@ -303,7 +345,7 @@ export default function SourcePreviewPanel({
         )}
         <div className="source-preview__tabsbar">
           <nav className="source-preview__tabs" aria-label="Cited sources">
-            {sources.map((s) => {
+            {sortedSources.map((s) => {
               const isActive = s.marker === active.marker;
               const isImage = /\.(png|jpe?g)$/i.test(s.document_name);
               return (
@@ -323,6 +365,30 @@ export default function SourcePreviewPanel({
             })}
           </nav>
           <div className="source-preview__actions">
+            {sortedSources.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  className="source-preview__iconbtn"
+                  aria-label="Previous source"
+                  title="Previous source"
+                  disabled={!prevSource}
+                  onClick={() => prevSource && onSelect(prevSource.marker)}
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="source-preview__iconbtn"
+                  aria-label="Next source"
+                  title="Next source"
+                  disabled={!nextSource}
+                  onClick={() => nextSource && onSelect(nextSource.marker)}
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </>
+            )}
             {wide && (
               <button
                 type="button"
@@ -396,8 +462,8 @@ export default function SourcePreviewPanel({
             {passageOpen ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
           </button>
           {passageOpen && (
-            <div className="source-preview__passage-text">
-              <HighlightedExcerpt text={active.text} highlight={active.highlight} />
+            <div ref={passageTextRef} className="source-preview__passage-text">
+              <HighlightedExcerpt text={active.text} highlight={effectiveHighlight} />
             </div>
           )}
         </section>

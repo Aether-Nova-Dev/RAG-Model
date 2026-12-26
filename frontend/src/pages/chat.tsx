@@ -8,7 +8,6 @@ import {
 } from 'react';
 import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import {
-  ArrowRight,
   BookOpen,
   MessageSquarePlus,
   Check,
@@ -149,11 +148,18 @@ export default function ChatPage() {
   const [inspectorSource, setInspectorSource] = useState<ChatSource | null>(null);
   const [fallbackInspectorDoc, setFallbackInspectorDoc] = useState<Document | null>(null);
   // Side panel that opens the cited file and highlights the passage.
-  const [preview, setPreview] = useState<{ sources: ChatSource[]; marker: number | null } | null>(null);
+  const [preview, setPreview] = useState<{
+    sources: ChatSource[];
+    marker: number | null;
+    claimText?: string | null;
+  } | null>(null);
   const [previewWidth, setPreviewWidth] = useState(0);
-  const openPreview = useCallback((sources: ChatSource[], marker: number | null = null) => {
-    if (sources.length) setPreview({ sources, marker: marker ?? sources[0].marker });
-  }, []);
+  const openPreview = useCallback(
+    (sources: ChatSource[], marker: number | null = null, claimText: string | null = null) => {
+      if (sources.length) setPreview({ sources, marker: marker ?? sources[0].marker, claimText });
+    },
+    [],
+  );
   const closePreview = useCallback(() => setPreview(null), []);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [scopeWarning, setScopeWarning] = useState<string | null>(null);
@@ -571,10 +577,21 @@ export default function ChatPage() {
                           ) : turn.text ? (
                             <Markdown
                               content={turn.text}
-                              renderCitation={(marker) => {
+                              renderCitation={(marker, claimText) => {
                                 const source = (ans?.sources ?? []).find((s) => s.marker === marker);
-                                if (!source) return null;
-                                return <AICitation source={source} onSelect={setInspectorSource} />;
+                                if (!source || !ans) return null;
+                                const isActive = Boolean(
+                                  preview && preview.sources === ans.sources && preview.marker === source.marker,
+                                );
+                                return (
+                                  <AICitation
+                                    source={source}
+                                    active={isActive}
+                                    onSelect={(selected) =>
+                                      openPreview(ans.sources, selected.marker, claimText ?? null)
+                                    }
+                                  />
+                                );
                               }}
                             />
                           ) : (
@@ -592,7 +609,8 @@ export default function ChatPage() {
                           <AnswerSources
                             sources={ans.sources}
                             defaultOpen={isLast}
-                            onOpen={(source) => openPreview(ans.sources, source.marker)}
+                            activeMarker={preview && preview.sources === ans.sources ? preview.marker : null}
+                            onOpen={(source) => openPreview(ans.sources, source.marker, null)}
                           />
                         )}
 
@@ -622,20 +640,6 @@ export default function ChatPage() {
                             >
                               <RotateCcw size={14} />
                             </button>
-                            {isLast && ans && indexedDocs.length >= 2 && (
-                              <button
-                                type="button"
-                                className="ws-pill-btn"
-                                onClick={() =>
-                                  void sendQuestion(
-                                    `Compare how ${indexedDocs[0].filename} and ${indexedDocs[1].filename} cover this.`,
-                                  )
-                                }
-                              >
-                                <span>Compare documents</span>
-                                <ArrowRight size={13} />
-                              </button>
-                            )}
                           </MessageActions>
                         )}
                       </div>
@@ -651,6 +655,7 @@ export default function ChatPage() {
 
       {/* Bottom Composer */}
       <div className="ws-composer-wrap">
+        <LiveVoiceOverlay open={liveOpen} onClose={() => setLiveOpen(false)} ask={askLive} />
         <PromptComposer
           value={input}
           onValueChange={(val) => {
@@ -727,7 +732,8 @@ export default function ChatPage() {
         open={Boolean(preview)}
         sources={preview?.sources ?? []}
         activeMarker={preview?.marker ?? null}
-        onSelect={(marker) => setPreview((p) => (p ? { ...p, marker } : p))}
+        claimText={preview?.claimText ?? null}
+        onSelect={(marker) => setPreview((p) => (p ? { ...p, marker, claimText: null } : p))}
         onClose={closePreview}
         onLayoutWidth={setPreviewWidth}
         onOpenFullViewer={(src) => {
@@ -752,8 +758,6 @@ export default function ChatPage() {
           }}
         />
       )}
-
-      <LiveVoiceOverlay open={liveOpen} onClose={() => setLiveOpen(false)} ask={askLive} />
 
       {/* Quick Upload Modal from Chat Composer */}
       <Modal open={uploadOpen} onClose={() => setUploadOpen(false)} title="Upload Document">

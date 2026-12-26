@@ -138,8 +138,8 @@ describe('redesigned chat workspace', () => {
 
     expect(await screen.findByText(/Leave is 20 days per year/)).toBeInTheDocument();
 
-    // Open EvidenceInspector via citation chip
-    await userEvent.click(screen.getByRole('button', { name: '1' }));
+    // Open unified SourcePreviewPanel via inline citation chip
+    await userEvent.click(screen.getByRole('button', { name: /view citation 1/i }));
     expect(await screen.findByText(/Full-time staff receive/)).toBeInTheDocument();
   });
 
@@ -288,16 +288,17 @@ describe('redesigned chat workspace', () => {
     await userEvent.type(screen.getByPlaceholderText(/ask anything/i), 'Check policies{enter}');
     expect(await screen.findByText(/Owned detail/)).toBeInTheDocument();
 
-    // Non-owner public citation [2]: passage-only, no Open document button
-    await userEvent.click(screen.getByRole('button', { name: '2' }));
-    expect(screen.getByRole('dialog', { name: /sharedpolicy\.pdf/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /open document/i })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /close evidence/i }));
+    // Non-owner public citation [2]: opens unified SourcePreviewPanel (passage-only, no full viewer button)
+    await userEvent.click(screen.getByRole('button', { name: /view citation 2/i }));
+    expect(await screen.findByTestId('source-preview')).toBeInTheDocument();
+    expect(await screen.findByText(/Public passage text\./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /open in full viewer/i })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /close source/i }));
 
-    // Owner PDF citation [1]: shows Open document (p. 2)
-    await userEvent.click(screen.getByRole('button', { name: '1' }));
-    expect(screen.getByRole('dialog', { name: /handbook\.pdf/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /open document \(p\. 2\)/i })).toBeInTheDocument();
+    // Owner PDF citation [1]: opens SourcePreviewPanel with citation 1 active
+    await userEvent.click(screen.getByRole('button', { name: /view citation 1/i }));
+    expect(await screen.findByTestId('source-preview')).toBeInTheDocument();
+    expect(await screen.findByText(/Owned passage text\./)).toBeInTheDocument();
   });
 
   it('closes the source panel when another chat or a new chat is opened', async () => {

@@ -17,6 +17,7 @@ const DocumentViewerPage = lazyPage(() => import('./pages/document-viewer'));
 const AuditLogPage = lazyPage(() => import('./pages/audit-log'));
 const UserHealthPage = lazyPage(() => import('./pages/user-health'));
 const ChromaDbAdminPage = lazyPage(() => import('./pages/chromadb-admin'));
+const SystemSettingsPage = lazyPage(() => import('./pages/system-settings'));
 
 // When the token expires mid-session, go back to login with a clear message.
 function SessionWatcher() {
@@ -87,6 +88,14 @@ export function AppRoutes() {
             element={
               <RequireAdmin>
                 <ChromaDbAdminPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/admin/settings"
+            element={
+              <RequireAdmin>
+                <SystemSettingsPage />
               </RequireAdmin>
             }
           />
