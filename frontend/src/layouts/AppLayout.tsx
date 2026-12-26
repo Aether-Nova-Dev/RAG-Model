@@ -405,6 +405,8 @@ export default function AppLayout() {
           initialTab={accountModal.tab}
           user={user}
           onClose={() => setAccountModal((prev) => ({ ...prev, open: false }))}
+          snowOn={snowOn}
+          onToggleSnow={toggleSnow}
         />
 
         <UploadTray />

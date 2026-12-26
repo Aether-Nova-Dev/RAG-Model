@@ -72,6 +72,13 @@ export const SOUNDS = {
     noise('bandpass', 1600, 700, 0.075, 0.12, 0.1, 0.25),
     tone(190, 95, 0.17, 0.13, 0.13),
   ],
+  // admin pages: the same sounds under their own names, so admins can switch them alone
+  adminDone: [tone(587, 587, 0, 0.18, 0.085), tone(880, 880, 0.09, 0.32, 0.08)],
+  adminTrash: [
+    noise('bandpass', 2100, 1100, 0, 0.09, 0.09, 0.3),
+    noise('bandpass', 1600, 700, 0.075, 0.12, 0.1, 0.25),
+    tone(190, 95, 0.17, 0.13, 0.13),
+  ],
   error: [tone(294, 294, 0, 0.15, 0.14), tone(220, 220, 0.12, 0.26, 0.14)],
   // live voice and dictation: short on purpose, see VOICE_CUE_MAX
   liveOpen: [tone(220, 330, 0, 0.045, 0.136, 'triangle'), tone(220, 330, 0.065, 0.045, 0.136, 'triangle')],
@@ -89,6 +96,28 @@ export const SOUNDS = {
 
 export type SoundName = keyof typeof SOUNDS;
 
+// ------------------------------------------------------------------ groups, for the settings window
+
+export type SoundGroup = 'hover' | 'buttons' | 'chat' | 'files' | 'errors' | 'voice' | 'snow' | 'login' | 'admin';
+
+const GROUP_SOUNDS: Record<SoundGroup, SoundName[]> = {
+  hover: ['hover'],
+  buttons: ['click', 'nav', 'open', 'toggle'],
+  chat: ['reply', 'send'],
+  files: ['done', 'ready', 'added', 'trash', 'info'],
+  errors: ['error'],
+  voice: ['liveListen', 'liveOpen', 'liveHeard', 'liveThink', 'liveMissed', 'liveMicOff', 'liveMicOn', 'liveEnd'],
+  snow: ['snowHit', 'snowThrow'],
+  login: ['welcome'],
+  admin: ['adminDone', 'adminTrash'],
+};
+
+const GROUPS = Object.keys(GROUP_SOUNDS) as SoundGroup[];
+
+export function groupOf(name: SoundName): SoundGroup | undefined {
+  return GROUPS.find((group) => GROUP_SOUNDS[group].includes(name));
+}
+
 /** How long a sound lasts, in seconds. */
 export function soundLength(name: SoundName): number {
   return Math.max(...(SOUNDS[name] as Part[]).map((p) => (p.at ?? 0) + p.length));
@@ -100,22 +129,31 @@ export interface SoundSetting {
   on: boolean;
   /** 0..1 */
   volume: number;
+  /** Groups the person switched off. */
+  off: SoundGroup[];
+  /** Short buzz in live voice, on phones that can do it. */
+  vibrate: boolean;
 }
 
 const ON_KEY = 'aether.sound';
 const VOLUME_KEY = 'aether.sound.volume';
+const OFF_KEY = 'aether.sound.off';
+const VIBRATE_KEY = 'aether.vibrate';
 const DEFAULT_VOLUME = 0.6;
 
 function readSetting(): SoundSetting {
   try {
     const saved = window.localStorage.getItem(VOLUME_KEY);
+    const off = (window.localStorage.getItem(OFF_KEY) ?? '').split(',');
     const volume = saved === null ? Number.NaN : Number(saved);
     return {
       on: window.localStorage.getItem(ON_KEY) === 'on',
       volume: volume >= 0 && volume <= 1 ? volume : DEFAULT_VOLUME,
+      off: GROUPS.filter((group) => off.includes(group)),
+      vibrate: window.localStorage.getItem(VIBRATE_KEY) !== 'off',
     };
   } catch {
-    return { on: false, volume: DEFAULT_VOLUME };
+    return { on: false, volume: DEFAULT_VOLUME, off: [], vibrate: true };
   }
 }
 
@@ -136,6 +174,8 @@ export function changeSound(next: Partial<SoundSetting>): void {
   try {
     window.localStorage.setItem(ON_KEY, setting.on ? 'on' : 'off');
     window.localStorage.setItem(VOLUME_KEY, String(setting.volume));
+    window.localStorage.setItem(OFF_KEY, setting.off.join(','));
+    window.localStorage.setItem(VIBRATE_KEY, setting.vibrate ? 'on' : 'off');
   } catch {
     // Storage can be blocked; the choice then lasts for this visit only.
   }
@@ -168,6 +208,8 @@ export function keepQuiet(): () => void {
 }
 
 function allowedNow(name: SoundName): boolean {
+  const group = groupOf(name);
+  if (group && setting.off.includes(group)) return false;
   return quietCount === 0 || name === 'error' || name.startsWith('live');
 }
 
@@ -233,7 +275,16 @@ function sleepLater(): void {
 
 /** Play a sound. `strength` (0..1) makes it softer. Never throws: a missing sound must not break a page. */
 export function playSound(name: SoundName, strength = 1): void {
-  if (typeof window === 'undefined' || !setting.on || setting.volume === 0 || !allowedNow(name)) return;
+  if (allowedNow(name)) play(name, strength);
+}
+
+/** Play the first sound of a group, also when the group is off: the play button in the settings. */
+export function previewGroup(group: SoundGroup): void {
+  play(GROUP_SOUNDS[group][0], 1);
+}
+
+function play(name: SoundName, strength: number): void {
+  if (typeof window === 'undefined' || !setting.on || setting.volume === 0) return;
   // Before the first click the browser refuses sound and would only print warnings.
   if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
   const asked = performance.now();
@@ -259,9 +310,9 @@ export function playSound(name: SoundName, strength = 1): void {
   }
 }
 
-/** A short buzz on phones that can do it (Android). Follows the sound button. */
+/** A short buzz on phones that can do it (Android). Has its own switch in the settings. */
 export function buzz(pattern: number | number[]): void {
-  if (typeof navigator === 'undefined' || !setting.on || typeof navigator.vibrate !== 'function') return;
+  if (typeof navigator === 'undefined' || !setting.vibrate || typeof navigator.vibrate !== 'function') return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
   try {
     navigator.vibrate(pattern);

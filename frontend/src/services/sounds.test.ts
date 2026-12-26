@@ -56,7 +56,26 @@ describe('sounds', () => {
     expect(started).toEqual(['tone']);
 
     sounds = await load();
-    expect(sounds.getSoundSetting()).toEqual({ on: true, volume: 0.3 });
+    expect(sounds.getSoundSetting()).toMatchObject({ on: true, volume: 0.3, off: [] });
+  });
+
+  it('can be switched off group by group, and still be tried in the settings', async () => {
+    let sounds = await load();
+    sounds.changeSound({ on: true, off: ['buttons'] });
+    sounds.playSound('click');
+    expect(started).toHaveLength(0);
+    sounds.playSound('hover');
+    expect(started).toHaveLength(1);
+    sounds.previewGroup('buttons');
+    expect(started).toHaveLength(2);
+
+    sounds = await load();
+    expect(sounds.getSoundSetting().off).toEqual(['buttons']);
+  });
+
+  it('every sound belongs to a group, so everything can be switched off', async () => {
+    const { SOUNDS, groupOf } = await load();
+    for (const name of Object.keys(SOUNDS) as (keyof typeof SOUNDS)[]) expect(groupOf(name), name).toBeDefined();
   });
 
   it('only play voice sounds and errors while the microphone is open', async () => {

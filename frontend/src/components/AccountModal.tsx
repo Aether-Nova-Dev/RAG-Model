@@ -12,6 +12,7 @@ import {
   Sun,
   Trash2,
   User as UserIcon,
+  Volume2,
 } from 'lucide-react';
 import {
   Dialog,
@@ -33,18 +34,19 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { useSoundSetting } from '../hooks/useSoundSetting';
 import { useTheme, type ThemePreference } from '../hooks/useTheme';
-import { playSound } from '../services/sounds';
+import SettingRow from './SettingRow';
+import SoundSettings from './SoundSettings';
 import { useToast } from './Toast';
 import { deleteMyAccount, deletePrivateCollection, getMe } from '../services/authService';
 import type { User } from '../types';
 
-type TabId = 'account' | 'settings';
+type TabId = 'account' | 'settings' | 'sounds';
 
 const TABS: { id: TabId; label: string; Icon: typeof UserIcon }[] = [
   { id: 'account', label: 'Account', Icon: UserIcon },
   { id: 'settings', label: 'Settings', Icon: Settings },
+  { id: 'sounds', label: 'Sounds', Icon: Volume2 },
 ];
 
 const THEME_OPTIONS: {
@@ -113,13 +115,14 @@ interface AccountModalProps {
   initialTab: TabId;
   user: User | null;
   onClose: () => void;
+  snowOn?: boolean;
+  onToggleSnow?: () => void;
 }
 
-export default function AccountModal({ open, initialTab, user, onClose }: AccountModalProps) {
+export default function AccountModal({ open, initialTab, user, onClose, snowOn = false, onToggleSnow }: AccountModalProps) {
   const toast = useToast();
   const navigate = useNavigate();
   const { preference, setTheme } = useTheme();
-  const sound = useSoundSetting();
   const [tab, setTab] = useState<TabId>(initialTab);
   const [profile, setProfile] = useState<User | null>(user);
   const [busy, setBusy] = useState<'purge' | 'delete' | null>(null);
@@ -204,12 +207,14 @@ export default function AccountModal({ open, initialTab, user, onClose }: Accoun
         <DialogContent className="gap-0 overflow-hidden rounded-2xl border border-black/10 bg-white/95 p-0 text-zinc-950 shadow-[0_24px_60px_rgb(0,0,0,0.18)] backdrop-blur-xl sm:max-w-[460px] dark:border-white/10 dark:bg-zinc-950/95 dark:text-zinc-50">
           <DialogHeader className="px-6 pt-5 pb-0 pe-12 text-start">
             <DialogTitle className="text-base font-semibold tracking-tight text-zinc-950 dark:text-white">
-              {tab === 'account' ? 'Account & Security' : 'Settings'}
+              {{ account: 'Account & Security', settings: 'Settings', sounds: 'Sounds' }[tab]}
             </DialogTitle>
             <DialogDescription className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-              {tab === 'account'
-                ? 'Manage your profile, private vector index, and account lifecycle.'
-                : 'Customize appearance and workspace preferences.'}
+              {{
+                account: 'Manage your profile, private vector index, and account lifecycle.',
+                settings: 'Customize appearance and workspace preferences.',
+                sounds: 'Choose what makes a sound. Saved on this device.',
+              }[tab]}
             </DialogDescription>
           </DialogHeader>
 
@@ -360,6 +365,10 @@ export default function AccountModal({ open, initialTab, user, onClose }: Accoun
                   </div>
                 </section>
               </div>
+            ) : tab === 'sounds' ? (
+              <div id="account-modal-panel-sounds" role="tabpanel" aria-labelledby="account-modal-tab-sounds">
+                <SoundSettings isAdmin={isAdmin} />
+              </div>
             ) : (
               <div
                 id="account-modal-panel-settings"
@@ -446,52 +455,14 @@ export default function AccountModal({ open, initialTab, user, onClose }: Accoun
                   </div>
                 </section>
 
-                <section aria-labelledby="account-sounds-heading" className="account-sounds">
-                  <div className="account-sounds__row">
-                    <div className="space-y-0.5">
-                      <h3
-                        id="account-sounds-heading"
-                        className="text-xs font-semibold text-zinc-950 dark:text-white"
-                      >
-                        Sounds
-                      </h3>
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                        Small sounds for buttons, files, errors, live voice and snow.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={sound.on}
-                      aria-label="Sounds"
-                      className="account-sounds__switch"
-                      data-sound="off"
-                      onClick={() => {
-                        sound.change({ on: !sound.on });
-                        if (!sound.on) playSound('done');
-                      }}
-                    >
-                      <span aria-hidden="true" />
-                    </button>
-                  </div>
-                  <label className="account-sounds__volume">
-                    <span>Volume</span>
-                    <input
-                      type="range"
-                      min={10}
-                      max={100}
-                      step={10}
-                      value={Math.round(sound.volume * 100)}
-                      disabled={!sound.on}
-                      aria-label="Sound volume"
-                      onChange={(e) => {
-                        sound.change({ volume: Number(e.target.value) / 100 });
-                        playSound('click');
-                      }}
-                    />
-                    <span className="tabular-nums">{Math.round(sound.volume * 100)}%</span>
-                  </label>
-                </section>
+                {onToggleSnow && (
+                  <SettingRow
+                    title="Falling snow"
+                    hint="Snow, snow caps and snowballs on the pages."
+                    checked={snowOn}
+                    onChange={onToggleSnow}
+                  />
+                )}
 
                 <div className="flex items-start gap-2.5 rounded-xl border border-black/[0.08] bg-black/[0.02] p-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
                   <Info

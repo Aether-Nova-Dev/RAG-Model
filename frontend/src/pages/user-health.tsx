@@ -258,12 +258,12 @@ export default function UserHealthPage() {
       const { email } = pending.user;
       if (pending.action === 'wipe') {
         const summary = await wipeUser(pending.user.id);
-        playSound('trash');
+        playSound('adminTrash');
         addNotice({ tone: 'success', title: 'User data wiped', message: email });
         setResult({ action: 'wipe', email, summary });
       } else if (pending.action === 'storage-limit') {
         const saved = await setStorageLimit(pending.user.id, limitBytes);
-        playSound('done');
+        playSound('adminDone');
         addNotice({ tone: 'success', title: 'Storage limit changed', message: email });
         setResult({
           action: 'storage-limit',
@@ -273,7 +273,7 @@ export default function UserHealthPage() {
         });
       } else {
         await unquarantineUser(pending.user.id);
-        playSound('done');
+        playSound('adminDone');
         addNotice({ tone: 'success', title: 'Quarantine lifted', message: email });
         setResult({ action: 'unquarantine', email });
       }
