@@ -45,8 +45,9 @@ export interface WorkspaceContextValue {
 }
 
 const SIDEBAR_KEY = 'aether.sidebar';
-/** Snow gathers at the bottom of the chat page only; on the other pages it would sit behind lists. */
+/** How high snow gathers along the bottom. Pages with lists get less, so rows stay easy to read. */
 const CHAT_SNOW_HEIGHT = 40;
+const PAGE_SNOW_HEIGHT = 30;
 
 // Sidebar width in px: drag its right edge to change it (like Claude).
 export const SIDEBAR_DEFAULT = 264;
@@ -383,7 +384,7 @@ export default function AppLayout() {
               Neither takes clicks. Around text the flakes are blurry and faint. */}
           {snowOn && (
             <Snowfall
-              groundHeight={pathname === '/chat' ? CHAT_SNOW_HEIGHT : 0}
+              groundHeight={pathname === '/chat' ? CHAT_SNOW_HEIGHT : PAGE_SNOW_HEIGHT}
               backClassName="pointer-events-none absolute inset-0 z-0"
               className="snow-front pointer-events-none absolute inset-0 z-30"
             />
