@@ -7,6 +7,7 @@ import { ArrowLeft, Loader2, ShieldCheck, Snowflake } from 'lucide-react';
 import AetherMark from '@/components/AetherMark';
 import Alert from '@/components/Alert';
 import DotGrid from '@/components/DotGrid';
+import LogoSnow from '@/components/LogoSnow';
 import ThemeToggle from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
 import { Snowfall } from '@/components/ui/snowfall';
@@ -127,7 +128,10 @@ export function LoginForm05({
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           className="login-form"
         >
-          <AetherMark size={60} title="Aether Link" />
+          <span className="login-logo">
+            <AetherMark size={60} title="Aether Link" />
+            {snowOn && <LogoSnow />}
+          </span>
           <div data-snow-soft>
             <h1>{title ?? greeting}</h1>
             <p className="login-form__lead">{subtitle}</p>

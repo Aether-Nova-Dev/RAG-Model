@@ -74,6 +74,48 @@
   padding: 24px 30px;
 }
 
+/* The logo and its cap of snow. */
+.login-logo {
+  position: relative;
+  display: block;
+  width: 60px;
+  height: 60px;
+}
+
+.logo-snow {
+  --cap: #ebebeb;
+  --cap-line: transparent;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+:root[data-theme='light'] .logo-snow {
+  --cap: #f3f8ff;
+  --cap-line: rgb(92 138 208 / 60%);
+}
+
+.logo-snow__cap {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 22%));
+  animation: logo-snow-in 3s ease-out 0.8s backwards;
+}
+
+.logo-snow__cap path {
+  fill: var(--cap);
+  stroke: var(--cap-line);
+  stroke-width: 1;
+}
+
+@keyframes logo-snow-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scaleY(0.6);
+  }
+}
+
 .login-form h1 {
   margin: 26px 0 0;
   font-size: clamp(32px, 4vw, 46px);
@@ -331,7 +373,9 @@
     animation: none;
   }
 
+  .logo-snow__cap,
   .login-google {
+    animation: none;
     transition: none;
   }
 }
