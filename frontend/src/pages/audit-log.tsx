@@ -33,6 +33,7 @@ import {
 import { useRefresh } from '../hooks/useRefresh';
 import { fetchAuditLog, type AuditQuery } from '../services/adminService';
 import { getErrorMessage } from '../services/api';
+import { formatAuditReason } from '../utils/auditReason';
 import { formatDate, relativeTime } from '../utils/format';
 import type { AuditEventType, AuditLogPage } from '../types';
 import ThemeToggle from '../components/ThemeToggle';
@@ -66,31 +67,11 @@ const ALL_EVENT_FILTER_OPTIONS: Array<[string, string]> = [
   ...Object.entries(EXTRA_EVENT_LABELS),
 ];
 
-const REASON_LABELS: Record<string, string> = {
-  firebase_google_login: 'Google sign-in',
-  firebase_google_signup: 'Google sign-up',
-  firebase_token_invalid: 'Invalid authentication token',
-  user_logout: 'User signed out',
-  token_revoked: 'Session token revoked',
-};
-
 function formatEventLabel(eventType: string): string {
   if (eventType in EVENT_LABELS) return EVENT_LABELS[eventType as AuditEventType];
   if (eventType in EXTRA_EVENT_LABELS) return EXTRA_EVENT_LABELS[eventType];
   const cleaned = eventType.replace(/[_-]+/g, ' ').trim();
   return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : 'Unknown event';
-}
-
-function formatReasonLabel(reason: string): string {
-  const trimmed = reason.trim();
-  if (!trimmed) return '—';
-  if (trimmed in REASON_LABELS) return REASON_LABELS[trimmed];
-  // Humanize raw snake_case identifiers while preserving normal sentences untouched.
-  if (/^[a-z0-9]+(?:_[a-z0-9]+)+$/.test(trimmed)) {
-    const words = trimmed.replace(/_/g, ' ');
-    return words.charAt(0).toUpperCase() + words.slice(1);
-  }
-  return trimmed;
 }
 
 type Tone = 'danger' | 'warn' | 'success' | 'info' | 'normal';
@@ -405,7 +386,7 @@ export default function AuditLogPage() {
                         className="max-w-[280px] whitespace-normal text-xs leading-relaxed text-[var(--text-secondary)]"
                         title={entry.reason}
                       >
-                        {formatReasonLabel(entry.reason)}
+                        {formatAuditReason(entry.reason)}
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
                         {entry.user_id ? (
