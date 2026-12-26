@@ -254,6 +254,24 @@
     text-align: left;
   }
 
+  /* On a phone the whole card is the block, not its cells. */
+  .admin-panel--blocks .admin-table tbody {
+    display: grid;
+    gap: 8px;
+    padding-top: 8px;
+  }
+
+  .admin-panel--blocks .admin-table tbody tr {
+    border: 1px solid var(--ws-border);
+    border-radius: 14px;
+    background: var(--ws-surface);
+  }
+
+  .admin-panel--blocks .admin-table tbody td {
+    border: 0;
+    background: none;
+  }
+
   .admin-table--users tbody tr {
     grid-template: 'user user menu' 'status docs docs' 'storage time time' / minmax(0, 1fr) auto 40px;
   }
