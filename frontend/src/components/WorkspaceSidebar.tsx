@@ -21,6 +21,7 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  SlidersHorizontal,
   User as UserIcon,
 } from 'lucide-react';
 import LiveSearchResults from './LiveSearchResults';
@@ -405,6 +406,16 @@ export default function WorkspaceSidebar({
                 <span className="ws-nav-item__left">
                   <Database size={16} aria-hidden="true" />
                   <span className="ws-nav-item__text">ChromaDB</span>
+                </span>
+              </Link>
+              <Link
+                to="/admin/settings"
+                className={`ws-nav-item${location.pathname === '/admin/settings' ? ' ws-nav-item--active' : ''}`}
+                onClick={onCloseMobile}
+              >
+                <span className="ws-nav-item__left">
+                  <SlidersHorizontal size={16} aria-hidden="true" />
+                  <span className="ws-nav-item__text">System Settings</span>
                 </span>
               </Link>
             </div>

@@ -256,7 +256,14 @@
   background: color-mix(in srgb, var(--accent) 5%, var(--ws-surface));
 }
 
+.answer-source.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--ws-surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
 .answer-source__icon {
+  position: relative;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -265,6 +272,22 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent-text);
+}
+
+.answer-source__marker {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
 }
 
 .answer-source__text {

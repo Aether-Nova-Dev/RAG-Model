@@ -8,6 +8,7 @@ import DocumentViewerPage from './pages/document-viewer';
 import AuditLogPage from './pages/audit-log';
 import UserHealthPage from './pages/user-health';
 import ChromaDbAdminPage from './pages/chromadb-admin';
+import SystemSettingsPage from './pages/system-settings';
 import ChatPage from './pages/chat';
 import AllChatsPage from './pages/all-chats';
 import LandingPage from './pages/landing';
@@ -83,6 +84,14 @@ export function AppRoutes() {
             element={
               <RequireAdmin>
                 <ChromaDbAdminPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/admin/settings"
+            element={
+              <RequireAdmin>
+                <SystemSettingsPage />
               </RequireAdmin>
             }
           />
