@@ -251,7 +251,7 @@ export default function AuditLogPage() {
         />
 
         <section
-          className="admin-panel"
+          className="admin-panel admin-panel--blocks"
           aria-label="Audit log"
         >
           <div className="admin-panel__tools">
