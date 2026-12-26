@@ -162,6 +162,10 @@ export default function ChatPage() {
   const reader = useReadAloud(() => toast.error('Could not read the answer', 'The voice is not available right now. Please try again later.'));
   useSpokenHighlight(reader.readingId && `[data-answer="${reader.readingId}"] .answer__body`, reader.sentence);
 
+  // Reading stops when another chat is opened or live voice starts, so two voices never mix.
+  const stopReading = reader.stop;
+  useEffect(() => stopReading(), [conversationParam, newParam, liveOpen, stopReading]);
+
   const abortRef = useRef<AbortController | null>(null);
   const isStreamingRef = useRef(false);
   const streamEndRef = useRef<HTMLDivElement>(null);
@@ -309,6 +313,7 @@ export default function ChatPage() {
       setScopeWarning(null);
 
       isStreamingRef.current = true;
+      stopReading();
       if (!live) playSound('send');
       const turnId = crypto.randomUUID();
       const startedAt = Date.now();
@@ -394,7 +399,7 @@ export default function ChatPage() {
       }
       return true;
     },
-    [conversationId, includePrivate, includePublic, indexedDocs, navigate, outlet],
+    [conversationId, includePrivate, includePublic, indexedDocs, navigate, outlet, stopReading],
   );
 
   // Live voice asks through the same pipeline, so its turns land in this conversation.
@@ -659,6 +664,7 @@ export default function ChatPage() {
           liveEnabled
           liveActive={liveOpen}
           onLiveStart={() => setLiveOpen(true)}
+          onDictationStart={stopReading}
           placeholder="Ask anything about your documents"
           header={
             <div className="ws-composer__chips">

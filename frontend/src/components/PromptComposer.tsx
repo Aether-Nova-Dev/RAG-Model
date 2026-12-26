@@ -54,6 +54,8 @@ export interface PromptComposerProps {
   /** A live voice session is open: dictation is disabled meanwhile. */
   liveActive?: boolean;
   onLiveStart?: () => void;
+  /** Dictation is about to open the microphone: the page should be silent. */
+  onDictationStart?: () => void;
   className?: string;
 }
 
@@ -131,6 +133,7 @@ export function PromptComposer({
   liveEnabled = false,
   liveActive = false,
   onLiveStart,
+  onDictationStart,
   className,
 }: PromptComposerProps) {
   const [uncontrolled, setUncontrolled] = React.useState('');
@@ -480,6 +483,7 @@ export function PromptComposer({
                 data-sound="off"
                 disabled={disabled || liveActive || status === 'submitted' || status === 'streaming'}
                 onClick={() => {
+                  onDictationStart?.();
                   void voice.startRecording();
                 }}
               >
