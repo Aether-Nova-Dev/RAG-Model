@@ -8,6 +8,7 @@ import {
   groundLimits,
   settleGround,
   GROUND_STEP,
+  type ClearZone,
   type Ground,
 } from './snowGround';
 
@@ -43,6 +44,8 @@ export interface SnowfallProps {
   softSelector?: string;
   /** How high snow may gather along the bottom, in px; 0 lets the flakes fall past it. */
   groundHeight?: number;
+  /** CSS selector of text at the bottom that must stay readable: the snow stays below it. */
+  groundClearSelector?: string;
   /** Class of the front canvas (snow cap and snowballs). */
   className?: string;
   /** Class of the back canvas (falling flakes). */
@@ -313,6 +316,7 @@ export function Snowfall({
   snowballs = true,
   softSelector = '.ws-chat__col, .ws-allchats, [data-snow-soft]',
   groundHeight = 0,
+  groundClearSelector = '[data-snow-clear]',
   className,
   backClassName,
 }: SnowfallProps) {
@@ -429,12 +433,34 @@ export function Snowfall({
 
     // ---- the snow on the ground ----------------------------------------------
 
+    /** Where text sits close to the bottom, measured around the words and not the whole line. */
+    const clearZones = (max: number): ClearZone[] => {
+      if (!area || !groundClearSelector) return [];
+      const origin = canvas.getBoundingClientRect();
+      const found: ClearZone[] = [];
+      area.querySelectorAll(groundClearSelector).forEach((el) => {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        // Test browsers without layout cannot measure words; the whole line is close enough there.
+        const rect = (typeof words.getBoundingClientRect === 'function' ? words : el).getBoundingClientRect();
+        const below = Math.round(height - (rect.bottom - origin.top)) - 3;
+        if (rect.width < 1 || below > max) return;
+        found.push({
+          left: Math.round(rect.left - origin.left) - 12,
+          right: Math.round(rect.right - origin.left) + 12,
+          height: Math.max(0, below),
+        });
+      });
+      return found;
+    };
+
     const updateGround = () => {
       const max = groundHeightRef.current * (width < 640 ? GROUND_SMALL_SCREEN : 1);
-      const key = `${width}|${max}`;
+      const clear = max > 0 ? clearZones(max) : [];
+      const key = `${width}|${max}|${clear.map((z) => `${z.left},${z.right},${z.height}`).join(';')}`;
       if (key === groundKey) return;
       groundKey = key;
-      const limits = groundLimits(width, max, groundPhase);
+      const limits = groundLimits(width, max, groundPhase, clear);
       if (ground) fitGround(ground, width, limits);
       else if (max > 0) ground = createGround(width, limits);
     };
@@ -1060,7 +1086,7 @@ export function Snowfall({
       window.removeEventListener('pointercancel', onPointerUp);
       document.documentElement.removeEventListener('pointerleave', onPointerLeave);
     };
-  }, [enabled, density, maxFlakes, speed, pileSelector, softSelector, snowballs]);
+  }, [enabled, density, maxFlakes, speed, pileSelector, softSelector, groundClearSelector, snowballs]);
 
   if (!enabled) return null;
   return (
