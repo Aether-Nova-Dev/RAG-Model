@@ -3,12 +3,12 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { splitPinned, usePinnedChats } from '../hooks/usePinnedChats';
 import { splitSections, useChatOrganizer } from '../hooks/useChatOrganizer';
 import AetherMark from './AetherMark';
+import NotificationBell from './NotificationBell';
 import ChatRow from './ChatRow';
 import SectionHeading from './SectionHeading';
 import StorageCard from './StorageCard';
 import {
   Activity,
-  Bell,
   ChevronDown,
   ChevronRight,
   Database,
@@ -216,24 +216,7 @@ export default function WorkspaceSidebar({
             <AetherMark size={30} snowing={snowOn} />
             <span>Aether Link</span>
           </Link>
-          <button
-            type="button"
-            className="ws-icon-btn"
-            title={
-              failedDocsCount > 0
-                ? `${failedDocsCount} document(s) failed`
-                : busyDocsCount > 0
-                  ? `${busyDocsCount} document(s) processing`
-                  : 'All documents healthy'
-            }
-            onClick={() => {
-              navigate('/documents');
-              onCloseMobile();
-            }}
-          >
-            <Bell size={16} aria-hidden="true" />
-            {(busyDocsCount > 0 || failedDocsCount > 0) && <span className="ws-icon-btn__dot" />}
-          </button>
+          <NotificationBell busyDocsCount={busyDocsCount} failedDocsCount={failedDocsCount} onOpened={onCloseMobile} />
           {onCollapse && (
             <button
               type="button"

@@ -22,6 +22,7 @@ import { readSnowSetting, saveSnowSetting } from '../utils/snowSetting';
 import { useSidebarPeek } from '../hooks/useSidebarPeek';
 import { Snowfall } from '../components/ui/snowfall';
 import { useSession } from '../hooks/useSession';
+import { clearNotices } from '../services/notices';
 import { playSound } from '../services/sounds';
 import { logout } from '../services/authService';
 import { deleteConversation, listConversations } from '../services/chatService';
@@ -132,6 +133,12 @@ export default function AppLayout() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [navigate]);
+
+  // The bell belongs to one person's visit: start empty, and leave nothing after signing out.
+  useEffect(() => {
+    clearNotices();
+    return clearNotices;
+  }, [user?.id]);
 
   // Remember the width and whether the sidebar is hidden.
   useEffect(() => {

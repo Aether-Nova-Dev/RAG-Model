@@ -47,6 +47,7 @@ import { getErrorMessage } from '../services/api';
 import { formatBytes, formatDate, formatMegabytes, relativeTime } from '../utils/format';
 import type { AdminUserAction, UserHealth, UserHealthReport, WipeSummary } from '../types';
 import SoundToggle from '../components/SoundToggle';
+import { addNotice } from '../services/notices';
 import { playSound } from '../services/sounds';
 import ThemeToggle from '../components/ThemeToggle';
 
@@ -258,10 +259,12 @@ export default function UserHealthPage() {
       if (pending.action === 'wipe') {
         const summary = await wipeUser(pending.user.id);
         playSound('trash');
+        addNotice({ tone: 'success', title: 'User data wiped', message: email });
         setResult({ action: 'wipe', email, summary });
       } else if (pending.action === 'storage-limit') {
         const saved = await setStorageLimit(pending.user.id, limitBytes);
         playSound('done');
+        addNotice({ tone: 'success', title: 'Storage limit changed', message: email });
         setResult({
           action: 'storage-limit',
           email,
@@ -271,6 +274,7 @@ export default function UserHealthPage() {
       } else {
         await unquarantineUser(pending.user.id);
         playSound('done');
+        addNotice({ tone: 'success', title: 'Quarantine lifted', message: email });
         setResult({ action: 'unquarantine', email });
       }
       setPending(null);

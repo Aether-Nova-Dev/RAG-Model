@@ -1,6 +1,7 @@
 // Small notification stack (top-right) with enter/exit animations.
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
+import { addNotice } from '../services/notices';
 import { playSound, type SoundName } from '../services/sounds';
 
 type ToastTone = 'success' | 'error' | 'info';
@@ -42,6 +43,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (tone: ToastTone, title: string, message?: string, onOpen?: () => void, sound?: SoundName) => {
       const id = nextId.current++;
       playSound(sound ?? TOAST_SOUNDS[tone]);
+      addNotice({ tone, title, message, onOpen }); // stays in the list behind the bell
       setToasts((list) => [...list.slice(-3), { id, tone, title, message, onOpen }]);
       setTimeout(() => dismiss(id), tone === 'error' ? 6500 : 4000);
     },
