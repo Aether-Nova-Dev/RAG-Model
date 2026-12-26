@@ -130,7 +130,7 @@ export function LoginForm05({
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           className="login-form"
         >
-          <span className="login-logo" data-sound-hover={snowOn ? 'snowFall' : undefined}>
+          <span className="login-logo">
             <AetherMark size={60} title="Aether Link" />
             {snowOn && <LogoSnow />}
           </span>

@@ -45,32 +45,31 @@ export const VOICE_CUE_MAX = 0.12;
 
 export const SOUNDS = {
   // buttons and pages
-  hover: [tone(520, 520, 0, 0.04, 0.05)],
-  click: [tone(420, 260, 0, 0.07, 0.2)],
-  nav: [tone(360, 360, 0, 0.07, 0.13), tone(540, 540, 0.055, 0.09, 0.13)],
-  open: [tone(300, 520, 0, 0.12, 0.15)],
-  toggle: [tone(480, 640, 0, 0.06, 0.16)],
+  hover: [tone(1320, 1180, 0, 0.045, 0.016)],
+  click: [tone(520, 360, 0, 0.065, 0.11)],
+  nav: [tone(440, 440, 0, 0.07, 0.075), tone(660, 660, 0.055, 0.1, 0.07)],
+  open: [tone(420, 620, 0, 0.1, 0.085)],
+  toggle: [tone(560, 700, 0, 0.06, 0.09)],
   // chat, messages and files
-  send: [tone(440, 880, 0, 0.14, 0.16)],
-  reply: [tone(660, 660, 0, 0.12, 0.09), tone(880, 880, 0.08, 0.2, 0.08)],
-  info: [tone(587, 587, 0, 0.14, 0.12)],
-  done: [tone(523, 523, 0, 0.16, 0.15), tone(784, 784, 0.1, 0.26, 0.15)],
-  ready: [tone(523, 523, 0, 0.16, 0.13), tone(659, 659, 0.09, 0.18, 0.13), tone(1047, 1047, 0.18, 0.36, 0.12)],
-  error: [tone(260, 260, 0, 0.14, 0.2, 'triangle'), tone(196, 196, 0.12, 0.22, 0.2, 'triangle')],
+  send: [tone(480, 820, 0, 0.12, 0.1)],
+  reply: [tone(587, 587, 0, 0.22, 0.09), tone(880, 880, 0.1, 0.42, 0.075), tone(1760, 1760, 0.1, 0.2, 0.01)],
+  info: [tone(660, 660, 0, 0.2, 0.085)],
+  done: [tone(587, 587, 0, 0.18, 0.085), tone(880, 880, 0.09, 0.32, 0.08)],
+  ready: [tone(587, 587, 0, 0.18, 0.08), tone(740, 740, 0.09, 0.2, 0.08), tone(1175, 1175, 0.18, 0.42, 0.065)],
+  error: [tone(294, 294, 0, 0.15, 0.14), tone(220, 220, 0.12, 0.26, 0.14)],
   // live voice and dictation: short on purpose, see VOICE_CUE_MAX
-  liveOpen: [tone(220, 330, 0, 0.045, 0.2, 'triangle'), tone(220, 330, 0.065, 0.045, 0.2, 'triangle')],
-  liveListen: [tone(660, 660, 0, 0.055, 0.13), tone(990, 990, 0.045, 0.065, 0.13)],
-  liveHeard: [tone(520, 390, 0, 0.09, 0.14)],
-  liveThink: [tone(330, 350, 0, 0.09, 0.06)],
-  liveMissed: [tone(392, 392, 0, 0.05, 0.14), tone(330, 330, 0.05, 0.06, 0.14)],
-  liveMicOff: [tone(440, 300, 0, 0.09, 0.15)],
-  liveMicOn: [tone(330, 520, 0, 0.09, 0.15)],
-  liveEnd: [tone(660, 660, 0, 0.09, 0.13), tone(440, 440, 0.08, 0.16, 0.13)],
+  liveOpen: [tone(220, 330, 0, 0.045, 0.136, 'triangle'), tone(220, 330, 0.065, 0.045, 0.136, 'triangle')],
+  liveListen: [tone(660, 660, 0, 0.055, 0.088), tone(990, 990, 0.045, 0.065, 0.088)],
+  liveHeard: [tone(520, 390, 0, 0.09, 0.095)],
+  liveThink: [tone(330, 350, 0, 0.09, 0.041)],
+  liveMissed: [tone(392, 392, 0, 0.05, 0.095), tone(330, 330, 0.05, 0.06, 0.095)],
+  liveMicOff: [tone(440, 300, 0, 0.09, 0.102)],
+  liveMicOn: [tone(330, 520, 0, 0.09, 0.102)],
+  liveEnd: [tone(660, 660, 0, 0.09, 0.088), tone(440, 440, 0.08, 0.16, 0.088)],
   // snow
   snowGrab: [noise('bandpass', 1500, 900, 0, 0.09, 0.3, 0.2)],
   snowThrow: [noise('bandpass', 500, 1900, 0, 0.24, 0.5, 0.45)],
   snowHit: [noise('lowpass', 1500, 260, 0, 0.17, 0.5), noise('highpass', 3200, 5200, 0.02, 0.13, 0.05), tone(150, 70, 0, 0.1, 0.24)],
-  snowFall: [noise('lowpass', 900, 350, 0, 0.32, 0.36, 0.3)],
 } satisfies Record<string, Part[]>;
 
 export type SoundName = keyof typeof SOUNDS;
@@ -133,7 +132,7 @@ export function changeSound(next: Partial<SoundSetting>): void {
 
 const IDLE_MS = 20000; // let the sound card sleep after this long without a sound
 const LATE_MS = 250; // a sound that had to wait longer than this for the browser is skipped
-const MIN_GAP_MS: Partial<Record<SoundName, number>> = { hover: 70, error: 500, done: 300, ready: 1500, snowHit: 60, snowFall: 700 };
+const MIN_GAP_MS: Partial<Record<SoundName, number>> = { hover: 110, error: 500, done: 300, ready: 1500, snowHit: 60 };
 
 let context: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -172,7 +171,7 @@ export function renderSound(ctx: BaseAudioContext, out: AudioNode, name: SoundNa
     const level = ctx.createGain();
     const peak = Math.max(0.0002, part.gain * strength);
     // Quick fade in and a soft fade out, so there is never a click at the start or the end.
-    const rise = part.kind === 'noise' ? Math.max(0.004, part.length * (part.rise ?? 0.05)) : 0.006;
+    const rise = part.kind === 'noise' ? Math.max(0.006, part.length * (part.rise ?? 0.05)) : Math.min(0.012, part.length / 4);
     level.gain.setValueAtTime(0.0001, start);
     level.gain.exponentialRampToValueAtTime(peak, start + rise);
     level.gain.exponentialRampToValueAtTime(0.0001, end);

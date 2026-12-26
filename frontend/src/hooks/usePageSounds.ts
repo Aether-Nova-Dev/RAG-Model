@@ -3,14 +3,13 @@ import { playSound, type SoundName } from '../services/sounds';
 
 // One place gives every button and link its sound, so pages need no sound code of their own.
 // In the page:
-//   data-sound="off"            no button sounds here or inside (the part plays its own sound)
-//   data-sound-hover="snowFall" play this sound instead of the normal hover sound
+//   data-sound="off"   no button sounds here or inside (the part plays its own sound)
 const PRESSABLE = [
   'button', 'a[href]', 'summary', 'select', 'input[type="checkbox"]', 'input[type="radio"]',
   '[role="button"]', '[role="menuitem"]', '[role="option"]', '[role="switch"]', '[role="tab"]',
 ].join(',');
 
-const HOVER_REST_MS = 45; // the mouse must rest this long, so crossing a list stays silent
+const HOVER_REST_MS = 60; // the mouse must rest this long, so crossing a list stays silent
 
 function pressableOf(target: EventTarget | null): Element | null {
   if (!(target instanceof Element)) return null;
@@ -52,14 +51,12 @@ export function usePageSounds(): void {
 
     const onPointerOver = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse') return;
-      const special = event.target instanceof Element ? event.target.closest('[data-sound-hover]') : null;
-      const el = special ?? pressableOf(event.target);
+      const el = pressableOf(event.target);
       if (el === over) return;
       over = el;
       window.clearTimeout(restTimer);
       if (!el || event.buttons) return;
-      const sound = (special?.getAttribute('data-sound-hover') ?? 'hover') as SoundName;
-      restTimer = window.setTimeout(() => playSound(sound), HOVER_REST_MS);
+      restTimer = window.setTimeout(() => playSound('hover'), HOVER_REST_MS);
     };
 
     document.addEventListener('pointerdown', onPointerDown, true);
