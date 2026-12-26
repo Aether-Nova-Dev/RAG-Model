@@ -11,6 +11,7 @@ import {
   type ClearZone,
   type Ground,
 } from './snowGround';
+import { playSound } from '../../services/sounds';
 
 // Soft falling snow for the workspace pages, drawn on two canvases:
 // - the back one holds the falling flakes. It sits behind the page, so flakes
@@ -747,6 +748,7 @@ export function Snowfall({
     };
 
     const burst = (x: number, y: number, size: number) => {
+      playSound('snowHit', Math.min(1, 0.45 + size / 40)); // a bigger ball lands louder
       const count = Math.round(6 + size * 1.2);
       for (let i = 0; i < count; i += 1) {
         const angle = -Math.PI * Math.random();
@@ -1015,6 +1017,7 @@ export function Snowfall({
       } else {
         return;
       }
+      playSound('snowGrab');
       held.state = 'held';
       held.x = x;
       held.y = y;
@@ -1047,6 +1050,8 @@ export function Snowfall({
       held.vx = first && lastPoint ? Math.max(-2500, Math.min(2500, (lastPoint.x - first.x) / seconds)) : 0;
       held.vy = first && lastPoint ? Math.max(-2500, Math.min(2500, (lastPoint.y - first.y) / seconds)) : 0;
       held.state = 'flying';
+      const speedNow = Math.hypot(held.vx, held.vy);
+      if (speedNow > 250) playSound('snowThrow', Math.min(1, 0.4 + speedNow / 2000));
       held.bounces = 0;
       held = null;
       holdingNew = false;

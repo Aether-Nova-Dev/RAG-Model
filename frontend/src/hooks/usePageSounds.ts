@@ -52,13 +52,14 @@ export function usePageSounds(): void {
 
     const onPointerOver = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse') return;
-      const el = pressableOf(event.target);
+      const special = event.target instanceof Element ? event.target.closest('[data-sound-hover]') : null;
+      const el = special ?? pressableOf(event.target);
       if (el === over) return;
       over = el;
       window.clearTimeout(restTimer);
       if (!el || event.buttons) return;
-      const special = el.closest('[data-sound-hover]')?.getAttribute('data-sound-hover');
-      restTimer = window.setTimeout(() => playSound((special as SoundName | undefined) ?? 'hover'), HOVER_REST_MS);
+      const sound = (special?.getAttribute('data-sound-hover') ?? 'hover') as SoundName;
+      restTimer = window.setTimeout(() => playSound(sound), HOVER_REST_MS);
     };
 
     document.addEventListener('pointerdown', onPointerDown, true);

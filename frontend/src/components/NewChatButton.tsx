@@ -27,6 +27,7 @@ export default function NewChatButton({ snowOn = false }: { snowOn?: boolean }) 
       onClick={() => navigate(`/chat?new=${Date.now()}`)}
       title={`New chat (${NEW_CHAT_SHORTCUT_LABEL})`}
       aria-label="New chat"
+      data-sound-hover={snowOn ? 'snowFall' : undefined}
       aria-keyshortcuts={isMac ? 'Meta+Shift+O' : 'Control+Shift+O'}
     >
       <MessageSquarePlus size={22} aria-hidden="true" />
