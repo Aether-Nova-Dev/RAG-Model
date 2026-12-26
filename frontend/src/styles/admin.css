@@ -216,6 +216,41 @@ button.admin-stat:focus-visible {
   border-radius: 0 13px 13px 0;
 }
 
+/* Rows come in one after the other, and light up softly under the mouse. */
+.admin-panel--blocks .admin-table tbody tr {
+  background: none;
+  animation: admin-row-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.admin-panel--blocks .admin-table tbody tr:nth-child(2) { animation-delay: 0.03s; }
+.admin-panel--blocks .admin-table tbody tr:nth-child(3) { animation-delay: 0.06s; }
+.admin-panel--blocks .admin-table tbody tr:nth-child(4) { animation-delay: 0.09s; }
+.admin-panel--blocks .admin-table tbody tr:nth-child(5) { animation-delay: 0.12s; }
+.admin-panel--blocks .admin-table tbody tr:nth-child(n + 6) { animation-delay: 0.15s; }
+
+@keyframes admin-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.admin-panel--blocks .admin-table tbody td {
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+@media (hover: hover) {
+  .admin-panel--blocks .admin-table tbody tr:hover td {
+    border-color: var(--ws-border-strong);
+    background: var(--ws-surface-2);
+  }
+}
+
+.admin-panel--blocks .admin-table tbody tr.is-quarantined td {
+  border-color: color-mix(in srgb, var(--ws-red) 38%, transparent);
+  background: color-mix(in srgb, var(--ws-red) 7%, var(--ws-surface));
+}
+
 .admin-panel--blocks .admin-panel__foot {
   padding: 6px 4px;
   border: 0;
@@ -316,6 +351,10 @@ button.admin-stat:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .admin-panel--blocks .admin-table tbody tr {
+    animation: none;
+  }
+
   .admin-stat {
     animation: none;
     transition: none;

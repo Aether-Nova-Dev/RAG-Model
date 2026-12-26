@@ -267,7 +267,12 @@
     background: var(--ws-surface);
   }
 
-  .admin-panel--blocks .admin-table tbody td {
+  .admin-panel--blocks .admin-table tbody tr.is-quarantined {
+    border-color: color-mix(in srgb, var(--ws-red) 38%, transparent);
+  }
+
+  .admin-panel--blocks .admin-table tbody tr td,
+  .admin-panel--blocks .admin-table tbody tr.is-quarantined td {
     border: 0;
     background: none;
   }
