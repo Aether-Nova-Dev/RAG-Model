@@ -75,9 +75,8 @@ export const SOUNDS = {
   liveMicOn: [tone(330, 520, 0, 0.09, 0.102)],
   liveEnd: [tone(660, 660, 0, 0.09, 0.088), tone(440, 440, 0.08, 0.16, 0.088)],
   // snow
-  snowGrab: [noise('bandpass', 1500, 900, 0, 0.09, 0.3, 0.2)],
-  snowThrow: [noise('bandpass', 500, 1900, 0, 0.24, 0.5, 0.45)],
-  snowHit: [noise('lowpass', 1500, 260, 0, 0.17, 0.5), noise('highpass', 3200, 5200, 0.02, 0.13, 0.05), tone(150, 70, 0, 0.1, 0.24)],
+  snowThrow: [noise('bandpass', 450, 1300, 0, 0.26, 0.13, 0.5)],
+  snowHit: [noise('lowpass', 900, 220, 0, 0.16, 0.24, 0.08), tone(140, 75, 0, 0.1, 0.12)],
 } satisfies Record<string, Part[]>;
 
 export type SoundName = keyof typeof SOUNDS;

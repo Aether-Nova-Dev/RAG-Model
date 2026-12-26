@@ -74,6 +74,8 @@ interface Ball {
   /** Snow collected, in px²; the radius comes from it. */
   volume: number;
   state: BallState;
+  /** Makes a sound when it lands: it fell off the chat box, or it is a big thrown one. */
+  loud?: boolean;
   bounces: number;
   spin: number;
   /** Uneven outline: how far each point sits from a true circle (1 = on it). */
@@ -117,6 +119,7 @@ const GRAVITY = 1400; // px per s² for thrown snowballs and broken bits
 const BALL_MIN_R = 4;
 const BALL_MAX_R = 30;
 const BALL_NEW_VOLUME = 120; // px² of a ball made by holding the mouse
+const BALL_LOUD_R = 14; // a thrown ball needs this size to make a sound
 const BALL_GROW = 900; // px² per second while holding the mouse
 const SCOOP = 0.3; // px of snow taken per px the mouse rolls
 const MAX_BALLS = 6;
@@ -748,7 +751,6 @@ export function Snowfall({
     };
 
     const burst = (x: number, y: number, size: number) => {
-      playSound('snowHit', Math.min(1, 0.45 + size / 40)); // a bigger ball lands louder
       const count = Math.round(6 + size * 1.2);
       for (let i = 0; i < count; i += 1) {
         const angle = -Math.PI * Math.random();
@@ -762,6 +764,11 @@ export function Snowfall({
           life: 0.6 + Math.random() * 0.6,
         });
       }
+    };
+
+    /** The soft sound of a ball that breaks, a little louder for a bigger ball. */
+    const land = (b: Ball, r: number) => {
+      if (b.loud) playSound('snowHit', Math.min(1, 0.45 + r / 45));
     };
 
     const addBall = (ball: Ball) => {
@@ -849,6 +856,7 @@ export function Snowfall({
         b.vx = (b.x < leftEnd ? -1 : 1) * Math.max(70, Math.abs(b.vx));
         b.vy = 0;
         b.bounces = 0;
+        b.loud = true;
         return;
       }
       const top = surfaceAt(pile, b.x);
@@ -945,12 +953,14 @@ export function Snowfall({
               b.vy = 0;
             } else {
               addToPile(pile, b.x, r * 0.5, Math.round(r / 2) + 2);
+              land(b, r);
               burst(b.x, top, r);
               broke = true;
             }
           } else if (ground && groundHeightRef.current > 0 && b.vy > 0 && b.y + r * 0.5 >= groundAt(b.x)) {
             // It breaks in the snow on the ground and leaves a small heap there.
             addToGround(ground, b.x, Math.PI * r * r * 0.8, r * 1.6);
+            land(b, r);
             burst(b.x, groundAt(b.x), r);
             continue;
           } else if (b.y + r >= height) {
@@ -962,7 +972,10 @@ export function Snowfall({
           }
           if (b.bounces > 3) broke = true;
           if (broke) {
-            if (!(pile && top !== null)) burst(b.x, b.y, r);
+            if (!(pile && top !== null)) {
+              land(b, r);
+              burst(b.x, b.y, r);
+            }
             continue;
           }
         }
@@ -1017,7 +1030,6 @@ export function Snowfall({
       } else {
         return;
       }
-      playSound('snowGrab');
       held.state = 'held';
       held.x = x;
       held.y = y;
@@ -1051,7 +1063,9 @@ export function Snowfall({
       held.vy = first && lastPoint ? Math.max(-2500, Math.min(2500, (lastPoint.y - first.y) / seconds)) : 0;
       held.state = 'flying';
       const speedNow = Math.hypot(held.vx, held.vy);
-      if (speedNow > 250) playSound('snowThrow', Math.min(1, 0.4 + speedNow / 2000));
+      // Only a big ball that is really thrown makes a sound. Small ones from a click stay silent.
+      held.loud = speedNow > 250 && ballRadius(held.volume) >= BALL_LOUD_R;
+      if (held.loud) playSound('snowThrow', Math.min(1, 0.5 + speedNow / 2500));
       held.bounces = 0;
       held = null;
       holdingNew = false;
