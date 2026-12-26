@@ -1,0 +1,257 @@
+// Small interface sounds, made in the browser with Web Audio (no sound files, no packages).
+//
+// Rules:
+// - Off until the person turns sounds on. The choice and the volume are saved in this browser.
+// - Quiet mode: while the microphone is open (live voice, dictation) only the short voice sounds and
+//   errors play, so the microphone never picks up button sounds.
+// - Voice sounds stay under VOICE_CUE_MAX seconds. The voice detection needs 140 ms of sound to think
+//   that somebody is talking (START_MS in liveAudio.ts), so a cue can never start a question.
+// - The browser only allows sound after the first click or key press on the page.
+
+interface Tone {
+  kind: 'tone';
+  /** Start and end pitch in Hz. */
+  from: number;
+  to?: number;
+  wave?: OscillatorType;
+  at?: number;
+  length: number;
+  gain: number;
+}
+
+interface Noise {
+  kind: 'noise';
+  /** Filter sweep in Hz: low is a soft thud, high is a hiss. */
+  from: number;
+  to?: number;
+  filter: BiquadFilterType;
+  at?: number;
+  length: number;
+  gain: number;
+  /** Part of the length used to fade in (0..1). */
+  rise?: number;
+}
+
+type Part = Tone | Noise;
+
+const tone = (from: number, to: number, at: number, length: number, gain: number, wave: OscillatorType = 'sine'): Tone => ({
+  kind: 'tone', from, to, at, length, gain, wave,
+});
+const noise = (
+  filter: BiquadFilterType, from: number, to: number, at: number, length: number, gain: number, rise = 0.05,
+): Noise => ({ kind: 'noise', filter, from, to, at, length, gain, rise });
+
+export const VOICE_CUE_MAX = 0.12;
+
+export const SOUNDS = {
+  // buttons and pages
+  hover: [tone(520, 520, 0, 0.04, 0.05)],
+  click: [tone(420, 260, 0, 0.07, 0.2)],
+  nav: [tone(360, 360, 0, 0.07, 0.13), tone(540, 540, 0.055, 0.09, 0.13)],
+  open: [tone(300, 520, 0, 0.12, 0.15)],
+  toggle: [tone(480, 640, 0, 0.06, 0.16)],
+  // chat, messages and files
+  send: [tone(440, 880, 0, 0.14, 0.16)],
+  reply: [tone(660, 660, 0, 0.12, 0.09), tone(880, 880, 0.08, 0.2, 0.08)],
+  info: [tone(587, 587, 0, 0.14, 0.12)],
+  done: [tone(523, 523, 0, 0.16, 0.15), tone(784, 784, 0.1, 0.26, 0.15)],
+  ready: [tone(523, 523, 0, 0.16, 0.13), tone(659, 659, 0.09, 0.18, 0.13), tone(1047, 1047, 0.18, 0.36, 0.12)],
+  error: [tone(260, 260, 0, 0.14, 0.2, 'triangle'), tone(196, 196, 0.12, 0.22, 0.2, 'triangle')],
+  // live voice and dictation: short on purpose, see VOICE_CUE_MAX
+  liveOpen: [tone(220, 330, 0, 0.045, 0.2, 'triangle'), tone(220, 330, 0.065, 0.045, 0.2, 'triangle')],
+  liveListen: [tone(660, 660, 0, 0.055, 0.13), tone(990, 990, 0.045, 0.065, 0.13)],
+  liveHeard: [tone(520, 390, 0, 0.09, 0.14)],
+  liveThink: [tone(330, 350, 0, 0.09, 0.06)],
+  liveMissed: [tone(392, 392, 0, 0.05, 0.14), tone(330, 330, 0.05, 0.06, 0.14)],
+  liveMicOff: [tone(440, 300, 0, 0.09, 0.15)],
+  liveMicOn: [tone(330, 520, 0, 0.09, 0.15)],
+  liveEnd: [tone(660, 660, 0, 0.09, 0.13), tone(440, 440, 0.08, 0.16, 0.13)],
+  // snow
+  snowGrab: [noise('bandpass', 1500, 900, 0, 0.09, 0.3, 0.2)],
+  snowThrow: [noise('bandpass', 500, 1900, 0, 0.24, 0.5, 0.45)],
+  snowHit: [noise('lowpass', 1500, 260, 0, 0.17, 0.5), noise('highpass', 3200, 5200, 0.02, 0.13, 0.05), tone(150, 70, 0, 0.1, 0.24)],
+  snowFall: [noise('lowpass', 900, 350, 0, 0.32, 0.36, 0.3)],
+} satisfies Record<string, Part[]>;
+
+export type SoundName = keyof typeof SOUNDS;
+
+/** How long a sound lasts, in seconds. */
+export function soundLength(name: SoundName): number {
+  return Math.max(...(SOUNDS[name] as Part[]).map((p) => (p.at ?? 0) + p.length));
+}
+
+// ------------------------------------------------------------------ the saved choice
+
+export interface SoundSetting {
+  on: boolean;
+  /** 0..1 */
+  volume: number;
+}
+
+const ON_KEY = 'aether.sound';
+const VOLUME_KEY = 'aether.sound.volume';
+const DEFAULT_VOLUME = 0.6;
+
+function readSetting(): SoundSetting {
+  try {
+    const saved = window.localStorage.getItem(VOLUME_KEY);
+    const volume = saved === null ? Number.NaN : Number(saved);
+    return {
+      on: window.localStorage.getItem(ON_KEY) === 'on',
+      volume: volume >= 0 && volume <= 1 ? volume : DEFAULT_VOLUME,
+    };
+  } catch {
+    return { on: false, volume: DEFAULT_VOLUME };
+  }
+}
+
+let setting = readSetting();
+const listeners = new Set<() => void>();
+
+export function getSoundSetting(): SoundSetting {
+  return setting;
+}
+
+export function subscribeSound(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function changeSound(next: Partial<SoundSetting>): void {
+  setting = { ...setting, ...next };
+  try {
+    window.localStorage.setItem(ON_KEY, setting.on ? 'on' : 'off');
+    window.localStorage.setItem(VOLUME_KEY, String(setting.volume));
+  } catch {
+    // Storage can be blocked; the choice then lasts for this visit only.
+  }
+  if (master) master.gain.value = setting.volume;
+  listeners.forEach((listener) => listener());
+}
+
+// ------------------------------------------------------------------ playing
+
+const IDLE_MS = 20000; // let the sound card sleep after this long without a sound
+const LATE_MS = 250; // a sound that had to wait longer than this for the browser is skipped
+const MIN_GAP_MS: Partial<Record<SoundName, number>> = { hover: 70, error: 500, done: 300, ready: 1500, snowHit: 60, snowFall: 700 };
+
+let context: AudioContext | null = null;
+let master: GainNode | null = null;
+let hiss: AudioBuffer | null = null;
+let idleTimer = 0;
+let quietCount = 0;
+const lastPlayed = new Map<SoundName, number>();
+
+/** Keep button sounds away while the microphone is open. Returns the function that ends it. */
+export function keepQuiet(): () => void {
+  quietCount += 1;
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    quietCount -= 1;
+  };
+}
+
+function allowedNow(name: SoundName): boolean {
+  return quietCount === 0 || name === 'error' || name.startsWith('live');
+}
+
+function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.5), ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+  return buffer;
+}
+
+/** Put one sound on an audio context, starting now. Works with an offline context too. */
+export function renderSound(ctx: BaseAudioContext, out: AudioNode, name: SoundName, strength = 1): void {
+  for (const part of SOUNDS[name] as Part[]) {
+    const start = ctx.currentTime + (part.at ?? 0);
+    const end = start + part.length;
+    const level = ctx.createGain();
+    const peak = Math.max(0.0002, part.gain * strength);
+    // Quick fade in and a soft fade out, so there is never a click at the start or the end.
+    const rise = part.kind === 'noise' ? Math.max(0.004, part.length * (part.rise ?? 0.05)) : 0.006;
+    level.gain.setValueAtTime(0.0001, start);
+    level.gain.exponentialRampToValueAtTime(peak, start + rise);
+    level.gain.exponentialRampToValueAtTime(0.0001, end);
+    level.connect(out);
+    if (part.kind === 'tone') {
+      const osc = ctx.createOscillator();
+      osc.type = part.wave ?? 'sine';
+      osc.frequency.setValueAtTime(part.from, start);
+      if (part.to && part.to !== part.from) osc.frequency.exponentialRampToValueAtTime(part.to, end);
+      osc.connect(level);
+      osc.start(start);
+      osc.stop(end + 0.02);
+    } else {
+      if (!hiss || hiss.sampleRate !== ctx.sampleRate) hiss = noiseBuffer(ctx);
+      const source = ctx.createBufferSource();
+      source.buffer = hiss;
+      const filter = ctx.createBiquadFilter();
+      filter.type = part.filter;
+      filter.frequency.setValueAtTime(part.from, start);
+      filter.frequency.exponentialRampToValueAtTime(part.to ?? part.from, end);
+      source.connect(filter);
+      filter.connect(level);
+      source.start(start, Math.random() * 0.1, part.length + 0.02);
+    }
+  }
+}
+
+function getContext(): AudioContext | null {
+  if (context) return context;
+  const Ctx =
+    window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  context = new Ctx();
+  master = context.createGain();
+  master.gain.value = setting.volume;
+  master.connect(context.destination);
+  return context;
+}
+
+function sleepLater(): void {
+  window.clearTimeout(idleTimer);
+  idleTimer = window.setTimeout(() => void context?.suspend().catch(() => {}), IDLE_MS);
+}
+
+/** Play a sound. `strength` (0..1) makes it softer. Never throws: a missing sound must not break a page. */
+export function playSound(name: SoundName, strength = 1): void {
+  if (typeof window === 'undefined' || !setting.on || setting.volume === 0 || !allowedNow(name)) return;
+  // Before the first click the browser refuses sound and would only print warnings.
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+  const asked = performance.now();
+  if (asked - (lastPlayed.get(name) ?? -Infinity) < (MIN_GAP_MS[name] ?? 30)) return;
+  lastPlayed.set(name, asked);
+  try {
+    const ctx = getContext();
+    const out = master;
+    if (!ctx || !out) return;
+    sleepLater();
+    if (ctx.state === 'running') {
+      renderSound(ctx, out, name, strength);
+      return;
+    }
+    void ctx
+      .resume()
+      .then(() => {
+        if (performance.now() - asked < LATE_MS) renderSound(ctx, out, name, strength);
+      })
+      .catch(() => {});
+  } catch {
+    // No sound is better than a broken page.
+  }
+}
+
+/** A short buzz on phones that can do it (Android). Follows the sound button. */
+export function buzz(pattern: number | number[]): void {
+  if (typeof navigator === 'undefined' || !setting.on || typeof navigator.vibrate !== 'function') return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  try {
+    navigator.vibrate(pattern);
+  } catch {
+    // Not allowed here: nothing to do.
+  }
+}
