@@ -946,6 +946,11 @@ export function Snowfall({
               burst(b.x, top, r);
               broke = true;
             }
+          } else if (ground && groundHeightRef.current > 0 && b.vy > 0 && b.y + r * 0.5 >= groundAt(b.x)) {
+            // It breaks in the snow on the ground and leaves a small heap there.
+            addToGround(ground, b.x, Math.PI * r * r * 0.8, r * 1.6);
+            burst(b.x, groundAt(b.x), r);
+            continue;
           } else if (b.y + r >= height) {
             b.y = height - r;
             b.vy *= -0.35;
