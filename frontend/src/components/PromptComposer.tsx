@@ -431,7 +431,7 @@ export function PromptComposer({
 
         <div className="ws-composer__right">
           {countLabel ? (
-            <span dir="ltr" className="ws-composer__count text-[11px] tabular-nums text-zinc-400">
+            <span dir="ltr" className="ws-composer__count text-[11px] tabular-nums text-[var(--ws-muted)]">
               {countLabel}
             </span>
           ) : null}

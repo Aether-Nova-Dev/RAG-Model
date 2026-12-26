@@ -37,7 +37,7 @@
   --ws-border-strong: rgb(255 255 255 / 14%);
   --ws-text: #f4f4f5;
   --ws-text-secondary: #a1a1aa;
-  --ws-muted: #71717a;
+  --ws-muted: #8f8f9a;
   --ws-violet: #a855f7;
   --ws-violet-soft: rgb(168 85 247 / 14%);
   --ws-green: #22c55e;
@@ -243,7 +243,7 @@
   border-radius: 5px;
   background: var(--ws-surface-2);
   border: 1px solid var(--ws-border);
-  color: var(--ws-muted);
+  color: var(--ws-text-secondary);
 }
 
 .ws-sidebar__scroll {

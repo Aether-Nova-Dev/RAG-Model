@@ -393,3 +393,9 @@
     transition: none;
   }
 }
+
+/* The button keeps its shape next to an open source panel; the chat title gets shorter instead. */
+.ws-topbar__sources {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
