@@ -381,7 +381,7 @@ export default function UserHealthPage() {
         />
 
         <section
-          className="admin-panel"
+          className="admin-panel admin-panel--blocks"
           aria-label="User health"
         >
           <div className="admin-panel__tools">

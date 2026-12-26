@@ -168,6 +168,59 @@ button.admin-stat:focus-visible {
   color: var(--ws-text-secondary);
 }
 
+/* Every row is its own slim block instead of a line in one big box. */
+.admin-panel--blocks {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+
+.admin-panel--blocks .admin-panel__tools {
+  border: 1px solid var(--ws-border);
+  border-radius: 14px;
+  background: var(--ws-surface);
+}
+
+.admin-panel--blocks .admin-panel__notes {
+  padding: 12px 0 0;
+}
+
+.admin-panel--blocks .admin-table {
+  border-collapse: separate;
+  border-spacing: 0 8px;
+}
+
+.admin-panel--blocks .admin-table thead {
+  background: none;
+}
+
+.admin-panel--blocks .admin-table th {
+  padding-block: 6px 0;
+}
+
+.admin-panel--blocks .admin-table tbody td {
+  padding-block: 9px;
+  border: solid var(--ws-border);
+  border-width: 1px 0;
+  background: var(--ws-surface);
+}
+
+.admin-panel--blocks .admin-table tbody td:first-child {
+  border-left-width: 1px;
+  border-radius: 13px 0 0 13px;
+}
+
+.admin-panel--blocks .admin-table tbody td:last-child {
+  border-right-width: 1px;
+  border-radius: 0 13px 13px 0;
+}
+
+.admin-panel--blocks .admin-panel__foot {
+  padding: 6px 4px;
+  border: 0;
+}
+
 .admin-status {
   display: inline-flex;
   align-items: center;
