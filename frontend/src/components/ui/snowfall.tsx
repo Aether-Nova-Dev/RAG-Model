@@ -1,4 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  addToGround,
+  createGround,
+  driftAt,
+  fitGround,
+  groundHeightAt,
+  groundLimits,
+  settleGround,
+  GROUND_STEP,
+  type Ground,
+} from './snowGround';
 
 // Soft falling snow for the workspace pages, drawn on two canvases:
 // - the back one holds the falling flakes. It sits behind the page, so flakes
@@ -7,6 +18,8 @@ import { useEffect, useRef, useState } from 'react';
 // - the front one holds the snow cap on the chat input and the snowballs.
 // - Falling flakes settle on top of the chat input box (`pileSelector`) and
 //   slowly build up a cap of snow, like real snow.
+// - The other flakes can gather along the bottom of the page (`groundHeight`), up to a
+//   normal height that never fills the page.
 // - Move the mouse along the snow to push it into a ball. Push it from either
 //   side: it rolls on a little, picks up snow as it grows, and falls off at the
 //   ends of the box.
@@ -28,6 +41,8 @@ export interface SnowfallProps {
   snowballs?: boolean;
   /** CSS selector of the parts people read: flakes there are blurry and faint. */
   softSelector?: string;
+  /** How high snow may gather along the bottom, in px; 0 lets the flakes fall past it. */
+  groundHeight?: number;
   /** Class of the front canvas (snow cap and snowballs). */
   className?: string;
   /** Class of the back canvas (falling flakes). */
@@ -101,6 +116,8 @@ const BALL_NEW_VOLUME = 120; // px² of a ball made by holding the mouse
 const BALL_GROW = 900; // px² per second while holding the mouse
 const SCOOP = 0.3; // px of snow taken per px the mouse rolls
 const MAX_BALLS = 6;
+const GROUND_FLAKE = 1.5; // how much ground snow one landed flake makes, times its own size
+const GROUND_SMALL_SCREEN = 0.65; // less snow on a phone, where the page is short
 
 // Places where a mouse press must keep its normal job (text, buttons, inputs...).
 const NO_SNOWBALL =
@@ -210,6 +227,8 @@ function paletteFor(dark: boolean) {
         shadow: 'rgba(0, 0, 0, 0.35)',
         dent: 'rgba(0, 0, 0, 0.13)',
         dentEdge: 'rgba(0, 0, 0, 0)',
+        ground: ['#f3f5f8', '#d9dee7', '#aab3c3'],
+        groundBack: '#7f899b',
       }
     : {
         flake: '92, 138, 208',
@@ -221,6 +240,8 @@ function paletteFor(dark: boolean) {
         shadow: 'rgba(40, 80, 150, 0.24)',
         dent: 'rgba(92, 138, 208, 0.3)',
         dentEdge: 'rgba(92, 138, 208, 0)',
+        ground: ['#ffffff', '#eaf2fd', '#c6daf5'],
+        groundBack: '#cddff6',
       };
 }
 
@@ -291,12 +312,16 @@ export function Snowfall({
   pileSelector = '.ws-composer',
   snowballs = true,
   softSelector = '.ws-chat__col, .ws-allchats, [data-snow-soft]',
+  groundHeight = 0,
   className,
   backClassName,
 }: SnowfallProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const backRef = useRef<HTMLCanvasElement | null>(null);
   const [enabled, setEnabled] = useState(() => !prefersReducedMotion());
+  // Read while drawing, so changing it lets the snow gather or melt without a restart.
+  const groundHeightRef = useRef(groundHeight);
+  groundHeightRef.current = groundHeight;
 
   // Follow the reduce-motion setting if the user changes it while the page is open.
   useEffect(() => {
@@ -330,6 +355,14 @@ export function Snowfall({
     let zones: Zone[] = [];
     let grain = makeGrain(colors.grain);
     let grainPattern: CanvasPattern | null = grain ? ctx.createPattern(grain, 'repeat') : null;
+
+    let ground: Ground | null = null;
+    let groundKey = '';
+    const groundPhase = Math.random() * Math.PI * 2;
+    // The snow changes slowly, so its picture is made a few times per second and then only copied.
+    const groundLayer = document.createElement('canvas');
+    const groundCtx = groundLayer.getContext('2d');
+    let groundTop = 0;
 
     let mouse: { x: number; y: number; t: number } | null = null;
     let held: Ball | null = null;
@@ -374,6 +407,7 @@ export function Snowfall({
       if (flakes.length > target) flakes = flakes.slice(0, target);
       while (flakes.length < target) flakes.push(makeFlake(width, height, true));
       updatePile();
+      updateGround();
     };
 
     // Where the text is right now. Scrolling moves it, so this is asked often.
@@ -391,6 +425,75 @@ export function Snowfall({
           bottom: rect.bottom - origin.top,
         });
       });
+    };
+
+    // ---- the snow on the ground ----------------------------------------------
+
+    const updateGround = () => {
+      const max = groundHeightRef.current * (width < 640 ? GROUND_SMALL_SCREEN : 1);
+      const key = `${width}|${max}`;
+      if (key === groundKey) return;
+      groundKey = key;
+      const limits = groundLimits(width, max, groundPhase);
+      if (ground) fitGround(ground, width, limits);
+      else if (max > 0) ground = createGround(width, limits);
+    };
+
+    /** The surface of the ground snow at this x; the bottom of the page where there is none. */
+    const groundAt = (x: number) => height - (ground ? groundHeightAt(ground, x) : 0);
+
+    const paintGround = (g: Ground) => {
+      if (!groundCtx) return;
+      let top = 0;
+      for (const h of g.heights) top = Math.max(top, h);
+      groundTop = top < 0.4 ? 0 : Math.ceil(top * 1.25) + 6;
+      if (!groundTop) return;
+      const dpr = bufferDpr || 1;
+      groundLayer.width = Math.ceil(width * dpr);
+      groundLayer.height = Math.ceil(groundTop * dpr);
+      groundCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const trace = (heightOf: (i: number) => number) => {
+        const last = g.heights.length - 1;
+        const point = (i: number) => ({ x: i * GROUND_STEP, y: groundTop - heightOf(i) });
+        groundCtx.beginPath();
+        groundCtx.moveTo(0, groundTop + 2);
+        groundCtx.lineTo(0, point(0).y);
+        for (let i = 1; i < last; i += 1) {
+          const from = point(i);
+          const to = point(i + 1);
+          groundCtx.quadraticCurveTo(from.x, from.y, (from.x + to.x) / 2, (from.y + to.y) / 2);
+        }
+        groundCtx.lineTo(last * GROUND_STEP, point(last).y);
+        groundCtx.lineTo(last * GROUND_STEP, groundTop + 2);
+        groundCtx.closePath();
+      };
+
+      // A second drift a little further away gives depth.
+      trace((i) => g.heights[i] * (0.62 + 0.62 * driftAt(i * GROUND_STEP, width, groundPhase + 2.4)));
+      groundCtx.globalAlpha = 0.55;
+      groundCtx.fillStyle = colors.groundBack;
+      groundCtx.fill();
+      groundCtx.globalAlpha = 1;
+
+      trace((i) => g.heights[i]);
+      const shade = groundCtx.createLinearGradient(0, groundTop - top, 0, groundTop);
+      shade.addColorStop(0, colors.ground[0]);
+      shade.addColorStop(0.45, colors.ground[1]);
+      shade.addColorStop(1, colors.ground[2]);
+      groundCtx.fillStyle = shade;
+      groundCtx.fill();
+      if (grainPattern) {
+        groundCtx.fillStyle = grainPattern;
+        groundCtx.fill();
+      }
+      if (colors.outline) {
+        groundCtx.strokeStyle = colors.outline;
+        groundCtx.globalAlpha = 0.6;
+        groundCtx.lineWidth = 1;
+        groundCtx.stroke();
+        groundCtx.globalAlpha = 1;
+      }
     };
 
     // ---- the snow cap on the chat input -------------------------------------
@@ -739,7 +842,12 @@ export function Snowfall({
       if (pile && tick % 6 === 0) smoothPile(pile);
       ctx.clearRect(0, 0, bufferW, bufferH);
       backCtx.clearRect(0, 0, bufferW, bufferH);
-      if (tick % 10 === 1) updateZones();
+      if (tick % 10 === 1) {
+        updateZones();
+        updateGround();
+        if (ground) paintGround(ground);
+      }
+      if (ground && tick % 6 === 0) settleGround(ground);
 
       // Falling flakes, behind the page.
       for (const f of flakes) {
@@ -754,6 +862,11 @@ export function Snowfall({
             continue;
           }
         }
+        if (ground && groundHeightRef.current > 0 && f.y + f.r * 0.4 >= groundAt(x)) {
+          addToGround(ground, x, Math.PI * f.r * f.r * GROUND_FLAKE, 14 + f.r * 3);
+          Object.assign(f, makeFlake(width, height, false));
+          continue;
+        }
         if (f.y - f.r > height) {
           Object.assign(f, makeFlake(width, height, false));
           continue;
@@ -764,6 +877,11 @@ export function Snowfall({
         const size = f.r * (1 + soft * 0.8);
         backCtx.globalAlpha = Math.min(1, f.alpha * colors.strength) * (1 - soft * 0.8);
         backCtx.drawImage(sprite, x - size, f.y - size, size * 2, size * 2);
+      }
+
+      if (ground && groundTop) {
+        backCtx.globalAlpha = 1;
+        backCtx.drawImage(groundLayer, 0, height - groundTop, width, groundTop);
       }
 
       if (pile) drawPile(pile);
