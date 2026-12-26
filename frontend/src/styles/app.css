@@ -1623,3 +1623,25 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Shown while a page is downloaded for the first time. The delay keeps fast loads free of a flash. */
+.page-loading {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 160px;
+  color: var(--ws-muted);
+  animation: page-loading-in 0.2s ease 0.25s both;
+}
+
+.page-loading svg {
+  animation: page-loading-spin 0.9s linear infinite;
+}
+
+@keyframes page-loading-in {
+  from { opacity: 0; }
+}
+
+@keyframes page-loading-spin {
+  to { transform: rotate(360deg); }
+}

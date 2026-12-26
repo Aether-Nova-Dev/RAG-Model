@@ -3,7 +3,7 @@
 // in the file; images show the picture with the text read from it.
 // The original file can only be opened by its owner (a backend security rule);
 // for other people's public files the panel shows the cited passage instead.
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChevronDown,
@@ -19,7 +19,7 @@ import {
   ScanText,
 } from 'lucide-react';
 import axios from 'axios';
-import PdfViewer from './PdfViewer';
+import PageLoading from './PageLoading';
 import TxtViewer from './TxtViewer';
 import ImageViewer from './ImageViewer';
 import DocxViewer from './DocxViewer';
@@ -28,6 +28,10 @@ import { fetchDocumentContent, getDocument, isViewableDocument } from '../servic
 import { statusOf } from '../services/api';
 import { extensionOf } from '../utils/format';
 import type { ChatSource, Document } from '../types';
+import { lazyPage } from '../utils/lazyPage';
+
+// The PDF engine is big: it is downloaded when the first PDF is opened.
+const PdfViewer = lazyPage(() => import('./PdfViewer'));
 
 type FileKind = 'pdf' | 'txt' | 'image' | 'docx' | 'other';
 
@@ -253,14 +257,16 @@ export default function SourcePreviewPanel({
     switch (loaded.kind) {
       case 'pdf':
         return (
-          <PdfViewer
-            key={key}
-            data={loaded.data}
-            filename={loaded.doc.filename}
-            initialPage={active.page ?? 1}
-            passage={passage}
-            onPassageResult={reportFound}
-          />
+          <Suspense fallback={<PageLoading label="Loading PDF viewer" />}>
+            <PdfViewer
+              key={key}
+              data={loaded.data}
+              filename={loaded.doc.filename}
+              initialPage={active.page ?? 1}
+              passage={passage}
+              onPassageResult={reportFound}
+            />
+          </Suspense>
         );
       case 'txt':
         return (

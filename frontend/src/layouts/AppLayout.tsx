@@ -1,4 +1,5 @@
 import {
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -14,6 +15,7 @@ import AccountModal from '../components/AccountModal';
 import { useToast } from '../components/Toast';
 import { UploadManagerProvider } from '../components/UploadManager';
 import UploadTray from '../components/UploadTray';
+import PageLoading from '../components/PageLoading';
 import NewChatButton from '../components/NewChatButton';
 import DeleteChatDialog from '../components/DeleteChatDialog';
 import { usePinnedChats } from '../hooks/usePinnedChats';
@@ -386,7 +388,9 @@ export default function AppLayout() {
 
         <main className="ws-main">
           <div className="ws-main__page relative z-10 flex min-h-0 flex-1 flex-col">
-            <Outlet context={outletContext} />
+            <Suspense fallback={<PageLoading />}>
+              <Outlet context={outletContext} />
+            </Suspense>
             {showNewChat && <NewChatButton snowOn={snowOn} />}
           </div>
           {/* Flakes fall behind the page; only the snow cap and snowballs are in front.
