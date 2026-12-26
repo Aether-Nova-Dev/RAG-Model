@@ -542,30 +542,53 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Says where an answer comes from. Solid, so snow never shows through, with normal text color so it
+   is easy to read. The color is only in the round icon and the edge. */
 .ws-source-badge {
+  --badge: var(--ws-text-secondary);
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  gap: 7px;
+  padding: 3px 11px 3px 4px;
   margin-left: 4px;
+  border: 1px solid color-mix(in srgb, var(--badge) 45%, var(--ws-surface));
   border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
+  background: color-mix(in srgb, var(--badge) 9%, var(--ws-surface));
+  color: var(--ws-text);
+  font-size: 12px;
+  font-weight: 600;
   line-height: 1.4;
-  border: 1px solid var(--ws-border-strong);
-  background: var(--ws-surface-2);
-  color: var(--ws-text-secondary);
+}
+
+.ws-source-badge__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: var(--badge);
+  color: #fff;
 }
 
 .ws-source-badge--documents {
-  border-color: color-mix(in srgb, var(--ws-green) 35%, transparent);
-  background: color-mix(in srgb, var(--ws-green) 12%, transparent);
-  color: var(--ws-green);
+  --badge: #15803d;
 }
 
 .ws-source-badge--general {
-  border-color: color-mix(in srgb, var(--ws-amber) 35%, transparent);
-  background: color-mix(in srgb, var(--ws-amber) 12%, transparent);
-  color: var(--ws-amber);
+  --badge: #b45309;
+}
+
+:root[data-theme='dark'] .ws-source-badge--documents {
+  --badge: #22c55e;
+}
+
+:root[data-theme='dark'] .ws-source-badge--general {
+  --badge: #f5b83d;
+}
+
+:root[data-theme='dark'] .ws-source-badge__icon {
+  color: #0b0b0e;
 }
 
 .ws-cite-chip {

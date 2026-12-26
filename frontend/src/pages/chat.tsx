@@ -13,6 +13,7 @@ import {
   MessageSquarePlus,
   Check,
   Copy,
+  FileCheck,
   FileText,
   Globe,
   Lock,
@@ -554,7 +555,12 @@ export default function ChatPage() {
                         <div className="answer__head">
                           <strong>Aether Link</strong>
                           {badge && (
-                            <span className={`ws-source-badge ws-source-badge--${badge.variant}`}>{badge.label}</span>
+                            <span className={`ws-source-badge ws-source-badge--${badge.variant}`}>
+                              <span className="ws-source-badge__icon" aria-hidden="true">
+                                {badge.variant === 'documents' ? <FileCheck size={13} /> : <Globe size={13} />}
+                              </span>
+                              {badge.label}
+                            </span>
                           )}
                           {seconds !== null && <span className="answer__time">{seconds.toFixed(1)}s</span>}
                         </div>
