@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const OPEN_DELAY = 90;
-const CLOSE_DELAY = 220;
+// A short wait, so just passing over the button with the mouse does not open it.
+const OPEN_DELAY = 130;
+// Time to come back when the mouse slips off the edge.
+const CLOSE_DELAY = 320;
 // The mouse may be on any of these without closing the sidebar.
 const KEEP_OPEN = '.ws-sidebar, .ws-sidebar-resizer, [data-sidebar-toggle], [data-radix-popper-content-wrapper], [role="dialog"], [role="alertdialog"]';
 

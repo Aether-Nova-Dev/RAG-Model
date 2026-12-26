@@ -74,6 +74,93 @@
   padding: 24px 30px;
 }
 
+/* The logo and its cap of snow. */
+.login-logo {
+  position: relative;
+  display: block;
+  width: 60px;
+  height: 60px;
+}
+
+.logo-snow {
+  --cap: #ebebeb;
+  --cap-line: transparent;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+:root[data-theme='light'] .logo-snow {
+  --cap: #f3f8ff;
+  --cap-line: rgb(92 138 208 / 60%);
+}
+
+.logo-snow__cap {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 22%));
+  animation: logo-snow-in 3s ease-out 0.8s backwards;
+}
+
+.logo-snow__cap path {
+  fill: var(--cap);
+  stroke: var(--cap-line);
+  stroke-width: 1;
+}
+
+/* After the mouse leaves: a short wait, then the snow slowly gathers again. */
+.logo-snow__cap path {
+  transform-origin: 30px 30px;
+  transition: opacity 1.8s ease 0.9s, transform 0s linear 0.9s;
+}
+
+/* Hover: the cap slips off and breaks into clumps that drop past the logo. */
+.login-logo:hover .logo-snow__cap path {
+  opacity: 0;
+  transform: translateY(44px) rotate(-9deg);
+  transition: transform 0.6s cubic-bezier(0.5, 0, 0.85, 0.4), opacity 0.26s ease 0.26s;
+}
+
+.logo-snow i {
+  position: absolute;
+  border-radius: 48% 52% 55% 45%;
+  background: var(--cap);
+  box-shadow: 0 0 0 1px var(--cap-line);
+  opacity: 0;
+}
+
+.login-logo:hover .logo-snow i {
+  animation: logo-snow-drop 0.95s cubic-bezier(0.45, 0, 0.85, 0.55) both;
+}
+
+@keyframes logo-snow-drop {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+
+  18% {
+    opacity: 1;
+  }
+
+  75% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift), 92px) rotate(130deg);
+  }
+}
+
+@keyframes logo-snow-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scaleY(0.6);
+  }
+}
+
 .login-form h1 {
   margin: 26px 0 0;
   font-size: clamp(32px, 4vw, 46px);
@@ -127,8 +214,20 @@
   color: #fff;
 }
 
+/* Light mode: clear glass and a white tile behind the Google logo. */
+:root[data-theme='light'] .login-google {
+  background: rgb(255 255 255 / 72%);
+  box-shadow: inset 0 1px 0 #fff, 0 10px 28px rgb(49 46 129 / 10%);
+}
+
+:root[data-theme='light'] .login-google__mark {
+  background: #fff;
+  color: var(--ws-text);
+  box-shadow: 0 0 0 1px var(--ws-border);
+}
+
 @media (hover: hover) {
-  .login-google:hover:not(:disabled) {
+  :root .login-google:hover:not(:disabled) {
     border-color: var(--accent);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%), 0 12px 34px color-mix(in srgb, var(--accent) 30%, transparent);
   }
@@ -184,6 +283,95 @@
   color: var(--ws-text-secondary);
 }
 
+/* The animation runs on a black panel in both themes, so its light beams stand out. Around it the
+   dotted background stays as it is. The colors below are the dark ones for everything inside. */
+.login-orbit {
+  --text: #f4f4f5;
+  --foreground: #f4f4f5;
+  --color-foreground: #f4f4f5;
+  --muted-foreground: #a1a1aa;
+  --border: rgb(255 255 255 / 12%);
+  --accent: #6366f1;
+  --accent-text: #a5b4fc;
+  --accent-border: rgb(129 140 248 / 55%);
+  --success: #4ade80;
+  --tile-dark: #101014;
+  --ws-surface: #18181d;
+  --ws-border-strong: rgb(255 255 255 / 15%);
+
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: 440px;
+  margin: auto;
+  padding: 22px 26px;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 30px;
+  background: #050507;
+  color: #f4f4f5;
+  box-shadow: 0 0 0 6px rgb(99 102 241 / 7%), 0 0 70px rgb(99 102 241 / 26%), inset 0 1px 0 rgb(255 255 255 / 9%);
+}
+
+/* A soft light behind the logo that breathes, and one that wanders slowly around it. */
+.login-orbit::before,
+.login-orbit::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.login-orbit::before {
+  inset: 16%;
+  background: radial-gradient(circle, rgb(99 102 241 / 46%), rgb(124 58 237 / 16%) 46%, transparent 70%);
+  animation: login-breathe 6s ease-in-out infinite;
+}
+
+.login-orbit::after {
+  top: 50%;
+  left: 50%;
+  width: 62%;
+  aspect-ratio: 1;
+  background: radial-gradient(circle, rgb(56 189 248 / 20%), transparent 66%);
+  animation: login-wander 18s linear infinite;
+}
+
+@keyframes login-breathe {
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: scale(0.94);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes login-wander {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg) translateX(34%);
+  }
+
+  to {
+    transform: translate(-50%, -50%) rotate(360deg) translateX(34%);
+  }
+}
+
+/* The tiles of the current step glow a little. */
+.login-orbit .login-node.ring-2 {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 0 26px rgb(129 140 248 / 45%), 0 0 0 2px var(--accent-border);
+}
+
+:root .login-orbit .aether-mark.aether-mark {
+  --am-tile: #0b0f17;
+  --am-outline: #60a5fa;
+  --am-branch: #38bdf8;
+}
+
 /* Glass tiles of the animation. */
 .login-node {
   border: 1px solid var(--ws-border-strong);
@@ -230,10 +418,23 @@
   .login-card--stage {
     padding: 40px 18px 28px;
   }
+
+  .login-orbit {
+    padding: 14px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .login-orbit::before,
+  .login-orbit::after {
+    animation: none;
+  }
+
+  .logo-snow__cap,
+  .logo-snow__cap path,
+  .login-logo:hover .logo-snow i,
   .login-google {
+    animation: none;
     transition: none;
   }
 }

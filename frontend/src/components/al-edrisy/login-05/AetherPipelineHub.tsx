@@ -213,73 +213,75 @@ export function AetherPipelineHub() {
       onBlurCapture={() => setPaused(false)}
     >
       {/* 3x3 Constellation with AnimatedBeam02 connectors */}
-      <div
-        ref={containerRef}
-        className="relative mx-auto my-auto aspect-square w-full max-w-[340px] sm:max-w-[372px]"
-      >
-        {/* Subtle architectural dashed frame lines */}
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 100 100"
-          className="pointer-events-none absolute inset-0 h-full w-full text-foreground/10"
+      <div className="login-orbit">
+        <div
+          ref={containerRef}
+          className="relative z-10 mx-auto aspect-square w-full max-w-[340px] sm:max-w-[372px]"
         >
-          <path
-            d="M 16.7 16.7 L 83.3 16.7 L 83.3 83.3 L 16.7 83.3 Z"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="0.4"
-            strokeDasharray="1.6 1.6"
-          />
-          <path
-            d="M 16.7 16.7 L 83.3 83.3 M 83.3 16.7 L 16.7 83.3 M 50 16.7 L 50 83.3 M 16.7 50 L 83.3 50"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="0.35"
-            strokeDasharray="1.4 1.8"
-          />
-        </svg>
-
-        {/* Fibre-optic light-packet beams */}
-        {NODE_ORDER.map((node) => (
-          <AnimatedBeam02
-            key={node.key}
-            containerRef={containerRef}
-            fromRef={nodeRefs[node.key]}
-            toRef={hubRef}
-            curvature={node.curvature}
-            reverse={node.reverse}
-            seed={node.seed}
-            duration={node.duration}
-            pulses={1}
-            tail={0.36}
-            glow={hoveredNode?.key === node.key || node.stage === activeStage ? 0.72 : 0.38}
-            pathWidth={1.75}
-          />
-        ))}
-
-        {/* 3x3 Node Grid */}
-        <div className="relative z-10 grid h-full w-full grid-cols-3 place-items-center gap-4 sm:gap-6">
-          {renderTile(NODE_ORDER[0])}
-          {renderTile(NODE_ORDER[1])}
-          {renderTile(NODE_ORDER[2])}
-          {renderTile(NODE_ORDER[3])}
-
-          {/* Center Glossy Hub */}
-          <AnimatedBeam02Node
-            ref={hubRef}
-            size="lg"
-            role="img"
-            aria-label="Aether Link Hub"
-            className="size-16 rounded-[20px] border border-[var(--tile-dark-border)] bg-[var(--tile-dark)] p-2 text-white shadow-[var(--shadow-tile)] sm:size-[72px]"
+          {/* Subtle architectural dashed frame lines */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 100 100"
+            className="pointer-events-none absolute inset-0 h-full w-full text-foreground/10"
           >
-            <AetherMark size={48} animate={false} className="size-full [&>svg]:size-full" />
-          </AnimatedBeam02Node>
+            <path
+              d="M 16.7 16.7 L 83.3 16.7 L 83.3 83.3 L 16.7 83.3 Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="0.4"
+              strokeDasharray="1.6 1.6"
+            />
+            <path
+              d="M 16.7 16.7 L 83.3 83.3 M 83.3 16.7 L 16.7 83.3 M 50 16.7 L 50 83.3 M 16.7 50 L 83.3 50"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="0.35"
+              strokeDasharray="1.4 1.8"
+            />
+          </svg>
 
-          {renderTile(NODE_ORDER[4])}
-          {renderTile(NODE_ORDER[5])}
-          {renderTile(NODE_ORDER[6])}
-          {renderTile(NODE_ORDER[7])}
-        </div>
+          {/* Fibre-optic light-packet beams */}
+          {NODE_ORDER.map((node) => (
+            <AnimatedBeam02
+              key={node.key}
+              containerRef={containerRef}
+              fromRef={nodeRefs[node.key]}
+              toRef={hubRef}
+              curvature={node.curvature}
+              reverse={node.reverse}
+              seed={node.seed}
+              duration={node.duration}
+              pulses={1}
+              tail={0.36}
+              glow={hoveredNode?.key === node.key || node.stage === activeStage ? 0.72 : 0.38}
+              pathWidth={1.75}
+            />
+          ))}
+
+          {/* 3x3 Node Grid */}
+          <div className="relative z-10 grid h-full w-full grid-cols-3 place-items-center gap-4 sm:gap-6">
+            {renderTile(NODE_ORDER[0])}
+            {renderTile(NODE_ORDER[1])}
+            {renderTile(NODE_ORDER[2])}
+            {renderTile(NODE_ORDER[3])}
+
+            {/* Center Glossy Hub */}
+            <AnimatedBeam02Node
+              ref={hubRef}
+              size="lg"
+              role="img"
+              aria-label="Aether Link Hub"
+              className="size-16 rounded-[20px] border border-[var(--tile-dark-border)] bg-[var(--tile-dark)] p-2 text-white shadow-[var(--shadow-tile)] sm:size-[72px]"
+            >
+              <AetherMark size={48} animate={false} className="size-full [&>svg]:size-full" />
+            </AnimatedBeam02Node>
+
+            {renderTile(NODE_ORDER[4])}
+            {renderTile(NODE_ORDER[5])}
+            {renderTile(NODE_ORDER[6])}
+            {renderTile(NODE_ORDER[7])}
+          </div>
+      </div>
       </div>
 
       {/* Live Caption + 3-Dot Stage Switcher */}
