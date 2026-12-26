@@ -109,6 +109,51 @@
   stroke-width: 1;
 }
 
+/* After the mouse leaves: a short wait, then the snow slowly gathers again. */
+.logo-snow__cap path {
+  transform-origin: 30px 30px;
+  transition: opacity 1.8s ease 0.9s, transform 0s linear 0.9s;
+}
+
+/* Hover: the cap slips off and breaks into clumps that drop past the logo. */
+.login-logo:hover .logo-snow__cap path {
+  opacity: 0;
+  transform: translateY(44px) rotate(-9deg);
+  transition: transform 0.6s cubic-bezier(0.5, 0, 0.85, 0.4), opacity 0.26s ease 0.26s;
+}
+
+.logo-snow i {
+  position: absolute;
+  border-radius: 48% 52% 55% 45%;
+  background: var(--cap);
+  box-shadow: 0 0 0 1px var(--cap-line);
+  opacity: 0;
+}
+
+.login-logo:hover .logo-snow i {
+  animation: logo-snow-drop 0.95s cubic-bezier(0.45, 0, 0.85, 0.55) both;
+}
+
+@keyframes logo-snow-drop {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+
+  18% {
+    opacity: 1;
+  }
+
+  75% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift), 92px) rotate(130deg);
+  }
+}
+
 @keyframes logo-snow-in {
   from {
     opacity: 0;
@@ -374,6 +419,8 @@
   }
 
   .logo-snow__cap,
+  .logo-snow__cap path,
+  .login-logo:hover .logo-snow i,
   .login-google {
     animation: none;
     transition: none;

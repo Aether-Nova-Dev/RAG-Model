@@ -11,9 +11,11 @@ describe('login page', () => {
   it('turns the snow off and remembers it', async () => {
     render(<MemoryRouter><LoginForm05 /></MemoryRouter>);
     expect(screen.getByTestId('snowfall')).toBeInTheDocument();
+    expect(screen.getByTestId('logo-snow')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Turn snow off' }));
     expect(screen.queryByTestId('snowfall')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('logo-snow')).not.toBeInTheDocument();
     expect(readSnowSetting()).toBe(false);
 
     await userEvent.click(screen.getByRole('button', { name: 'Turn snow on' }));
