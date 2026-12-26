@@ -42,6 +42,9 @@ import Modal from '../components/Modal';
 import PromptComposer, { type PromptComposerItem } from '../components/PromptComposer';
 import SourcePreviewPanel from '../components/SourcePreviewPanel';
 import UploadPanel from '../components/UploadPanel';
+import ListenButton from '../components/ListenButton';
+import { useToast } from '../components/Toast';
+import { useReadAloud } from '../hooks/useReadAloud';
 import LiveVoiceOverlay from '../components/voice/LiveVoiceOverlay';
 import type { LiveAskFn, LiveAskResult } from '../hooks/useLiveVoice';
 import type { WorkspaceContextValue } from '../layouts/AppLayout';
@@ -153,6 +156,9 @@ export default function ChatPage() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [scopeWarning, setScopeWarning] = useState<string | null>(null);
   const [liveOpen, setLiveOpen] = useState(false);
+
+  const toast = useToast();
+  const reader = useReadAloud(() => toast.error('Could not read the answer', 'The voice is not available right now. Please try again later.'));
 
   const abortRef = useRef<AbortController | null>(null);
   const isStreamingRef = useRef(false);
@@ -579,6 +585,12 @@ export default function ChatPage() {
 
                         {!turn.pending && (turn.text || turn.error) && (
                           <MessageActions>
+                            {turn.text && !turn.error && (
+                              <ListenButton
+                                state={reader.readingId !== turn.id ? 'idle' : reader.preparing ? 'preparing' : 'reading'}
+                                onPress={() => reader.toggle(turn.id, turn.text)}
+                              />
+                            )}
                             {turn.text && (
                               <button
                                 type="button"
