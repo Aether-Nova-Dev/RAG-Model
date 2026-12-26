@@ -50,6 +50,14 @@ export const SOUNDS = {
   nav: [tone(440, 440, 0, 0.07, 0.075), tone(660, 660, 0.055, 0.1, 0.07)],
   open: [tone(420, 620, 0, 0.1, 0.085)],
   toggle: [tone(560, 700, 0, 0.06, 0.09)],
+  // signed in: four soft notes going up, the last one rings out
+  welcome: [
+    tone(392, 392, 0, 0.3, 0.075),
+    tone(494, 494, 0.11, 0.32, 0.075),
+    tone(587, 587, 0.22, 0.4, 0.075),
+    tone(784, 784, 0.34, 0.9, 0.085),
+    tone(1568, 1568, 0.34, 0.5, 0.012),
+  ],
   // chat, messages and files
   send: [tone(480, 820, 0, 0.12, 0.1)],
   reply: [tone(587, 587, 0, 0.22, 0.09), tone(880, 880, 0.1, 0.42, 0.075), tone(1760, 1760, 0.1, 0.2, 0.01)],
