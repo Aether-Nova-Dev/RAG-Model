@@ -66,3 +66,7 @@
     animation: none;
   }
 }
+
+::highlight(reading-aloud) {
+  background-color: color-mix(in srgb, var(--accent) 38%, transparent);
+}

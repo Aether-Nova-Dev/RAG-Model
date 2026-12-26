@@ -45,6 +45,7 @@ import UploadPanel from '../components/UploadPanel';
 import ListenButton from '../components/ListenButton';
 import { useToast } from '../components/Toast';
 import { useReadAloud } from '../hooks/useReadAloud';
+import { useSpokenHighlight } from '../hooks/useSpokenHighlight';
 import LiveVoiceOverlay from '../components/voice/LiveVoiceOverlay';
 import type { LiveAskFn, LiveAskResult } from '../hooks/useLiveVoice';
 import type { WorkspaceContextValue } from '../layouts/AppLayout';
@@ -159,6 +160,7 @@ export default function ChatPage() {
 
   const toast = useToast();
   const reader = useReadAloud(() => toast.error('Could not read the answer', 'The voice is not available right now. Please try again later.'));
+  useSpokenHighlight(reader.readingId && `[data-answer="${reader.readingId}"] .answer__body`, reader.sentence);
 
   const abortRef = useRef<AbortController | null>(null);
   const isStreamingRef = useRef(false);
@@ -539,7 +541,7 @@ export default function ChatPage() {
 
                   {/* Answer */}
                   <Message from="assistant">
-                    <div className="answer">
+                    <div className="answer" data-answer={turn.id}>
                       <span className={`answer__mark${turn.pending ? ' is-working' : ''}`}>
                         <AetherMark size={28} />
                       </span>
