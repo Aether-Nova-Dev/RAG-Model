@@ -6,7 +6,8 @@ Everything here describes the code on `develop`. Start with the [project README]
 
 | Document | What it covers |
 |---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Components, privacy boundary, code map, upload and chat flows, storage, database workflow, testing, requirements map, upgrade slots |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Components, code map, auth, upload queue and processing, search and System Settings, chat, voice, frontend routes, privacy, storage, database workflow, testing, requirements map, known gaps |
+| [PRIVACY_AND_ACCESS.md](PRIVACY_AND_ACCESS.md) | Who can see what: guests, users, **admins** (they can read private chunk text in the ChromaDB console) and server operators; what leaves the server |
 | [AI_PIPELINE.md](AI_PIPELINE.md) | Models, ingestion steps, question-answering steps, AI security, settings, evaluation results |
 | [CHANGELOG.md](CHANGELOG.md) | Every merged pull request, by month |
 
@@ -18,7 +19,7 @@ Everything here describes the code on `develop`. Start with the [project README]
 | [API_CHAT.md](API_CHAT.md) | Chat / Q&A API in detail: request, streaming events, errors, guest limits |
 | [CONFIGURATION.md](CONFIGURATION.md) | Every setting with its default, grouped by area |
 | [ERD.md](ERD.md) | Database tables, columns, constraints, functions, RLS, migration chain |
-| [DFD.md](DFD.md) | Data flow diagrams: context, level 1, level 2 for processing and answering |
+| [DFD.md](DFD.md) | Data flow diagrams: context, level 1, level 2 for processing, answering and live voice |
 
 ## Features in depth
 
@@ -44,10 +45,11 @@ Everything here describes the code on `develop`. Start with the [project README]
 | Folder / file | Contents |
 |---|---|
 | [erd/](erd/) | `01_ERD_database` (.mmd source, .png) |
-| [dfd/](dfd/) | `02`–`05` data flow diagrams (.mmd source, .png) |
+| [dfd/](dfd/) | `02`–`06` data flow diagrams (.mmd source, .png) |
 | [ai_pipeline.mmd](ai_pipeline.mmd) · [ai_pipeline.png](ai_pipeline.png) | AI pipeline overview |
 | [presentation/](presentation/) | Slides 01–06 as PNG; HTML sources in `presentation/src/` |
 | [tools/render_docs.py](tools/render_docs.py) | Renders the slides and diagrams to PNG |
+| [../DESIGN.md](../DESIGN.md) · [../PRODUCT.md](../PRODUCT.md) | UI design rules and product context (roles, routes, copy rules) |
 
 ### Re-rendering images
 
@@ -70,4 +72,5 @@ When a PR changes behaviour, update in the same PR:
 - a new setting: `CONFIGURATION.md`
 - a new table or column: `ERD.md` and `erd/01_ERD_database.mmd`, then re-render
 - a new flow or service: `ARCHITECTURE.md`, `DFD.md`, and the slide if it changes the picture
+- a change to who can see what (admin views, exports, new roles): `PRIVACY_AND_ACCESS.md`
 - a merged PR: one row in `CHANGELOG.md`
