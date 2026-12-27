@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AxiosError, type AxiosResponse } from 'axios';
 import SourcePreviewPanel from './SourcePreviewPanel';
 import * as docService from '../services/documentService';
 import type { ChatSource, Document } from '../types';
@@ -39,13 +40,24 @@ const sources: ChatSource[] = [
   {
     marker: 2,
     document_id: 'd2',
-    document_name: 'SharedPolicy.pdf',
-    page: 5,
+    document_name: 'SharedPolicy.txt',
+    page: null,
     section: null,
     source_type: 'text',
     text: 'Public passage text.',
     highlight: null,
     score: 0.8,
+  },
+  {
+    marker: 3,
+    document_id: 'd3',
+    document_name: 'Other.txt',
+    page: null,
+    section: null,
+    source_type: 'text',
+    text: 'Private passage text.',
+    highlight: null,
+    score: 0.7,
   },
 ];
 
@@ -56,10 +68,13 @@ function toBuffer(text: string): ArrayBuffer {
 
 describe('SourcePreviewPanel', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     vi.mocked(docService.getDocument).mockImplementation(async (id: string) =>
       id === 'd1'
         ? baseDoc
-        : { ...baseDoc, id: 'd2', filename: 'SharedPolicy.pdf', mime_type: 'application/pdf', is_owner: false, user_id: null },
+        : id === 'd3'
+          ? { ...baseDoc, id: 'd3', filename: 'Other.txt', is_owner: false, user_id: null }
+          : { ...baseDoc, id: 'd2', filename: 'SharedPolicy.txt', visibility: 'public', is_owner: false, user_id: null },
     );
     vi.mocked(docService.fetchDocumentContent).mockResolvedValue({
       data: toBuffer('Intro line.\nThe bank name is HALKBANK, Girne branch.\nOther text.'),
@@ -75,10 +90,52 @@ describe('SourcePreviewPanel', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(/highlighted/i);
   });
 
-  it('shows only the passage for someone else’s public file', async () => {
+  it('opens someone else’s public file view only: no download, no full viewer', async () => {
+    render(
+      <SourcePreviewPanel
+        open
+        sources={sources}
+        activeMarker={2}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+        onOpenFullViewer={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText('View only')).toBeInTheDocument();
+    expect(docService.fetchDocumentContent).toHaveBeenCalledWith('d2', expect.anything());
+    expect(screen.queryByRole('button', { name: /^Download/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open in full viewer' })).toBeNull();
+  });
+
+  it('shows download and full viewer for the owner', async () => {
+    render(
+      <SourcePreviewPanel
+        open
+        sources={sources}
+        activeMarker={1}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+        onOpenFullViewer={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole('button', { name: 'Download notes.txt' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open in full viewer' })).toBeInTheDocument();
+    expect(screen.queryByText('View only')).toBeNull();
+  });
+
+  it('explains when a shared public file has no preview copy yet', async () => {
+    vi.mocked(docService.fetchDocumentContent).mockRejectedValue(
+      new AxiosError('Not found', '404', undefined, undefined, { status: 404 } as AxiosResponse),
+    );
     render(<SourcePreviewPanel open sources={sources} activeMarker={2} onSelect={vi.fn()} onClose={vi.fn()} />);
-    expect(await screen.findByText(/only its owner can open the original/i)).toBeInTheDocument();
+    expect(await screen.findByText(/preview of this shared file is not available/i)).toBeInTheDocument();
     expect(screen.getByText('Public passage text.')).toBeInTheDocument();
+  });
+
+  it('shows only the passage for someone else’s private file', async () => {
+    render(<SourcePreviewPanel open sources={sources} activeMarker={3} onSelect={vi.fn()} onClose={vi.fn()} />);
+    expect(await screen.findByText(/private to its owner/i)).toBeInTheDocument();
+    expect(screen.getByText('Private passage text.')).toBeInTheDocument();
     expect(docService.fetchDocumentContent).not.toHaveBeenCalled();
   });
 
@@ -86,7 +143,7 @@ describe('SourcePreviewPanel', () => {
     const onSelect = vi.fn();
     const onClose = vi.fn();
     render(<SourcePreviewPanel open sources={sources} activeMarker={1} onSelect={onSelect} onClose={onClose} />);
-    fireEvent.click(await screen.findByRole('button', { name: /SharedPolicy\.pdf/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /SharedPolicy\.txt/ }));
     expect(onSelect).toHaveBeenCalledWith(2);
     fireEvent.click(screen.getByRole('button', { name: 'Close source' }));
     expect(onClose).toHaveBeenCalled();
