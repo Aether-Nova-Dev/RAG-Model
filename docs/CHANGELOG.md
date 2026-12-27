@@ -15,11 +15,7 @@ git log develop --merges --first-parent --format='%cs %s%n%b'
 |---|---|
 | LMS synchronisation (Faisal) | Branch `feature/aetherlink-extension-integration`, to be reopened as a PR into `develop` |
 | Background voices in Live voice (AL-456) | `services/liveAudio.ts`, `useLiveVoice.ts` |
-| Next items | Add a row here when the PR is opened |
-
----|---|
-| Live voice conversation (speak a question, hear the answer) | `whisper-voice` service, `/api/v1/speech/*`, chat composer. See [ARCHITECTURE.md §10](ARCHITECTURE.md) |
-| Upload queue: no per-user document cap, 1,000 files per selection, 60 files per minute, the upload list waits on 429 (AL-459) | `upload_limits.py`, `/documents/upload-check`, `useUploadQueue.ts` |
+| View shared public sources from chat citations, as their safe preview, view only (PR #146) | `documents.py` (`/content`), `SourcePreviewPanel.tsx`, audit event `public_document_viewed` |
 | Next items | Add a row here when the PR is opened |
 
 ---
@@ -28,6 +24,8 @@ git log develop --merges --first-parent --format='%cs %s%n%b'
 
 | Date | PR | Change |
 |---|---|---|
+| 2026-12-27 | #145 | No raw exception text in ChromaDB admin console or `/retrieval/query` errors: fixed 503/500 messages, details only in the backend log |
+| 2026-12-27 | #144 | Documentation overhaul: architecture, data flow (incl. Live voice) and ER diagrams, privacy and access page (admins read chunk text by design), API and configuration references |
 | 2026-12-27 | #143 | Upload queue: no per-user document cap, 1,000 files per selection, 60 files per minute, the upload list waits on 429 and continues (AL-459) |
 | 2026-12-27 | #142 | Remove the unused reply-follow helper; longer test timeouts so the full frontend run is stable (AL-428, AL-432) |
 | 2026-12-27 | #141 | New UI: Live voice bar replaces the orb, UI sounds (off by default), snow effects, admin System Settings for search mode and thresholds, root `DESIGN.md` and `PRODUCT.md` |

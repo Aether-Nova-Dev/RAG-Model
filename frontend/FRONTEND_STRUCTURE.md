@@ -50,7 +50,7 @@ Defined in `src/App.tsx`; guards in `src/routes/guards.tsx`.
 | `/chat` | `pages/chat.tsx`: ask your documents, conversations, @mention a document, upload from the chat (`UploadPanel`), Dictate, Live voice (`LiveVoiceBar` in `components/voice/LiveVoiceOverlay.tsx`), Listen on each answer | Signed in (`RequireAuth`) |
 | `/chats` | `pages/all-chats.tsx`: every conversation, pin and organise | Signed in |
 | `/documents` | `pages/documents.tsx`: upload, live search, collections, retry, publish, delete | Signed in |
-| `/documents/:documentId/view` | `pages/document-viewer.tsx`: safe preview (PDF, image, text) | Signed in |
+| `/documents/:documentId/view` | `pages/document-viewer.tsx`: full viewer for your own documents (PDF, image, text) | Signed in, owner |
 | `/admin/users` | `pages/user-health.tsx`: per-user health, storage limit, wipe, un-quarantine, OCR outcomes | Admins (`RequireAdmin`) |
 | `/admin/audit` | `pages/audit-log.tsx`: audit log | Admins |
 | `/admin/chromadb` | `pages/chromadb-admin.tsx`: vector store status, collections, documents and chunk text (private included), export, integrity | Admins |
@@ -114,8 +114,11 @@ The full endpoint list is in [docs/API_REFERENCE.md](../docs/API_REFERENCE.md); 
   `chatService.ask`, splits the streamed answer into sentences and plays each one from `POST /speech/synthesize`.
   Speaking over the reply pauses it; a real question replaces it, "stop" ends it, echo resumes it. Esc closes the bar.
 - **Listen:** `useReadAloud` reads one answer sentence by sentence with the same voice.
-- **Preview:** `document-viewer.tsx` loads `GET /documents/{id}/content` (the safe preview copy) and picks the PDF,
+- **Preview:** `document-viewer.tsx` loads `GET /documents/{id}/content` for your own documents and picks the PDF,
   image or text viewer; the PDF and text viewers have a Lens magnifier toggle.
+- **Citation panel:** `SourcePreviewPanel.tsx` opens a cited file next to the chat with the passage highlighted.
+  Another user's public file arrives as its safe preview and is marked **View only** (no download, no full viewer);
+  another user's private file shows the passage only.
 
 ## Adding things
 

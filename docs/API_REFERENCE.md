@@ -50,7 +50,7 @@ with role `admin`. Rules that apply everywhere:
 | PUT | `/documents/{id}` | user (owner) | Replace the file and/or change its collection; 202, re-indexed in the background |
 | POST | `/documents/{id}/retry` | user (owner) | Re-queue a failed document; 202 |
 | POST | `/documents/{id}/publish` | user (owner) | Publish an indexed private document as a new public document; 201 |
-| GET | `/documents/{id}/content` | user | Safe preview copy for the viewer (PDF, PNG, JPG or text) |
+| GET | `/documents/{id}/content` | user | Inline view. The owner gets the file; any other signed-in user gets only the safe preview copy of an indexed public document (PDF, PNG, JPG or text), audit-logged as `public_document_viewed`; anything else is 404 |
 | GET | `/documents/{id}/download` | user (owner) | Original file; other users get 404 and an audit entry `download_blocked` |
 | DELETE | `/documents/{id}` | user (owner; admin for public) | Delete the document, its chunks, vectors, images and files; 204 |
 

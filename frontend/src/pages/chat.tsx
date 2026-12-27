@@ -219,7 +219,9 @@ export default function ChatPage() {
 
   const inspectorDoc = matchedInspectorDoc ?? fallbackInspectorDoc;
   const canOpenInspectorDoc = Boolean(
-    inspectorDoc && inspectorDoc.is_owner && isViewableDocument(inspectorDoc),
+    inspectorDoc &&
+      (inspectorDoc.is_owner || inspectorDoc.visibility === 'public') &&
+      isViewableDocument(inspectorDoc),
   );
 
   useEffect(() => {

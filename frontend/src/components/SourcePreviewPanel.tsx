@@ -1,8 +1,10 @@
 // Side panel that opens a cited source file next to the chat and highlights the
 // passage the answer used. PDF, TXT and Word files show the passage highlighted
 // in the file; images show the picture with the text read from it.
-// The original file can only be opened by its owner (a backend security rule);
-// for other people's public files the panel shows the cited passage instead.
+// The owner can open any of their files. Other people's public files open view only, as the
+// safe preview copy built in the sandbox: no download and no full viewer (the backend keeps
+// downloading owner-only and never serves them the original).
+// Someone else's private file is never opened; the panel shows the cited passage instead.
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -39,7 +41,7 @@ type FileKind = 'pdf' | 'txt' | 'image' | 'docx' | 'other';
 
 type Loaded =
   | { status: 'ready'; doc: Document; data: ArrayBuffer; mime: string; kind: FileKind }
-  | { status: 'passage-only'; reason: 'not-owner' | 'not-viewable' | 'missing'; doc: Document | null }
+  | { status: 'passage-only'; reason: 'not-owner' | 'not-viewable' | 'missing' | 'no-preview'; doc: Document | null }
   | { status: 'error'; message: string };
 
 const WIDTH_KEY = 'aether.sourcePanelWidth';
@@ -97,7 +99,7 @@ async function loadSource(documentId: string, signal: AbortSignal): Promise<Load
   let doc: Document | null = null;
   try {
     doc = await getDocument(documentId);
-    if (!doc.is_owner) return { status: 'passage-only', reason: 'not-owner', doc };
+    if (!doc.is_owner && doc.visibility !== 'public') return { status: 'passage-only', reason: 'not-owner', doc };
     if (!isViewableDocument(doc) || kindOf(doc, null) === 'other') {
       return { status: 'passage-only', reason: 'not-viewable', doc };
     }
@@ -106,6 +108,8 @@ async function loadSource(documentId: string, signal: AbortSignal): Promise<Load
   } catch (err) {
     if (axios.isCancel(err)) throw err;
     const code = statusOf(err);
+    // Other people's public files are served as their safe preview copy; older uploads may have none.
+    if (code === 404 && doc && !doc.is_owner) return { status: 'passage-only', reason: 'no-preview', doc };
     if (code === 404) return { status: 'passage-only', reason: 'missing', doc };
     if (code === 415) return { status: 'passage-only', reason: 'not-viewable', doc };
     return { status: 'error', message: 'Could not open this file. Please try again.' };
@@ -287,8 +291,10 @@ export default function SourcePreviewPanel({
           <Lock size={20} aria-hidden="true" />
           <p>
             {loaded.reason === 'not-owner'
-              ? 'This is a shared public file. Only its owner can open the original, so the cited passage is shown below.'
-              : loaded.reason === 'missing'
+              ? 'This file is private to its owner, so the cited passage is shown below.'
+              : loaded.reason === 'no-preview'
+                ? 'A preview of this shared file is not available. The cited passage is shown below.'
+                : loaded.reason === 'missing'
                 ? 'The original file is no longer available. The cited passage is shown below.'
                 : 'This file type cannot be shown here. The cited passage is shown below.'}
           </p>
@@ -400,7 +406,7 @@ export default function SourcePreviewPanel({
                 {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
               </button>
             )}
-            {loaded?.status === 'ready' && onOpenFullViewer && (
+            {loaded?.status === 'ready' && loaded.doc.is_owner && onOpenFullViewer && (
               <button
                 type="button"
                 className="source-preview__iconbtn"
@@ -431,10 +437,15 @@ export default function SourcePreviewPanel({
               <ScanText size={11} aria-hidden="true" /> OCR
             </span>
           )}
+          {loaded?.status === 'ready' && !loaded.doc.is_owner && (
+            <span className="source-preview__ocr" title="Shared public file: you can view it, only its owner can download it">
+              View only
+            </span>
+          )}
           <span className="source-preview__status" role={status ? 'status' : undefined} title={status ?? undefined}>
             {status}
           </span>
-          {loaded?.status === 'ready' && (
+          {loaded?.status === 'ready' && loaded.doc.is_owner && (
             <button
               type="button"
               className="source-preview__download"

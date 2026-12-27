@@ -235,8 +235,10 @@ flowchart TD
   searchable. `POST /documents/{id}/retry` re-queues it.
 - A document still `processing` after its `processing_deadline` (300 s + 60 s per 100 MB, at most
   1,800 s) is marked `failed` (stuck job).
-- The viewer (`GET /documents/{id}/content`) serves only the **safe preview copy** built in the sandbox,
-  never the original. The original is downloadable by its owner only (`GET /documents/{id}/download`).
+- The viewer (`GET /documents/{id}/content`) gives the owner their own file. Any other signed-in user
+  gets only the **safe preview copy** built in the sandbox of an indexed public document, never the
+  original, and each such view is audit-logged (PR #146). Serving owners the preview as well is AL-386.
+  The original is downloadable by its owner only (`GET /documents/{id}/download`).
 - If the sandbox runs out of memory on the OCR pass, the image pass is retried with Tesseract only;
   if images still cannot be read, a PDF/DOCX keeps its text without image text (PR #122).
 
@@ -393,7 +395,7 @@ development `npm run dev` serves it on port 3000 and proxies `/api` to the backe
 | `/chat` | signed in | Streamed answers with `[n]` citation chips, sources panel, evidence inspector, scope toggles (private / public), upload panel, Dictate, Live voice, Listen |
 | `/chats` | signed in | All conversations, pinning and organising |
 | `/documents` | signed in | Library, collections, upload queue, document drawer (retry, publish, replace, delete) |
-| `/documents/:documentId/view` | signed in | Viewer for the safe preview (PDF, image, text) with search and lens |
+| `/documents/:documentId/view` | signed in (owner) | Full viewer for your own documents (PDF, image, text) with search and lens. Other users' public files open view only in the chat citation panel |
 | `/admin/users` | admin | User health, quarantine, wipe, storage limit |
 | `/admin/audit` | admin | Security audit log |
 | `/admin/chromadb` | admin | ChromaDB console (collections, documents, chunks, export, integrity) |

@@ -26,6 +26,7 @@ ACCESS_DENIED = "access_denied"
 DOWNLOAD_BLOCKED = "download_blocked"
 OCR_IMAGE_SKIPPED = "ocr_image_skipped"  # FR-063: an image could not be OCR-ed and was skipped
 DOCUMENT_PUBLISHED = "document_published"
+PUBLIC_DOCUMENT_VIEWED = "public_document_viewed"  # someone other than the owner viewed a public file
 USER_WIPE_STARTED = "user_wipe_started"
 USER_WIPE_DATA_DELETED = "user_wipe_data_deleted"
 USER_WIPE_COMPLETED = "user_wipe_completed"
@@ -44,6 +45,7 @@ EVENT_TYPES = (
     ACCESS_DENIED,
     DOWNLOAD_BLOCKED,
     DOCUMENT_PUBLISHED,
+    PUBLIC_DOCUMENT_VIEWED,
     OCR_IMAGE_SKIPPED,
     USER_WIPE_STARTED,
     USER_WIPE_DATA_DELETED,

@@ -63,6 +63,7 @@ const EXTRA_EVENT_LABELS: Record<string, string> = {
   user_storage_limit_changed: 'Storage limit changed',
   system_settings_updated: 'Search settings changed',
   system_settings_reset: 'Search settings reset',
+  public_document_viewed: 'Public file viewed',
 };
 
 const ALL_EVENT_FILTER_OPTIONS: Array<[string, string]> = [
@@ -94,6 +95,7 @@ const EVENT_TONES: Record<string, Tone> = {
   user_unquarantined: 'success',
   ocr_image_skipped: 'info',
   user_storage_limit_changed: 'info',
+  public_document_viewed: 'info',
 };
 
 /** The number cards: every event, then the three kinds an admin checks first. */
