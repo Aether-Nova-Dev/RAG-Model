@@ -1,6 +1,6 @@
 # Configuration
 
-Every setting the system reads, with its default on `develop` (`7609ed2`, 25 Dec 2026). Settings live in
+Every setting the system reads, with its default on `develop` (`2bcd227`, 27 Dec 2026). Settings live in
 `backend/app/core/config.py` and are read from the environment / `.env` (template: `.env.example`).
 In Docker, values under `environment:` in `docker-compose.yml` take precedence over `.env`.
 
@@ -84,6 +84,7 @@ Never commit `.env`. Outside `ENV=development`, the backend refuses to start wit
 | `LIVE_SEARCH_RATE_WINDOW_SECONDS` / `_MAX_REQUESTS` / `_MAX_EMBEDDINGS` | `60` / `60` / `30` | Live search limits per user |
 | `RERANKER_ENABLED` / `RERANKER_MODEL` | `True` / `BAAI/bge-reranker-v2-m3` | Used when a request sends `rerank: true` |
 | `RERANKER_ALLOW_DOWNLOAD` / `RERANKER_MAX_LENGTH` / `RERANK_CANDIDATES` | `True` / `512` / `20` | |
+| `SYSTEM_SETTINGS_PATH` | empty = `UPLOAD_DIR/system_settings.json` | Where the admin System Settings (search mode, thresholds, `top_k`) are saved. While no file exists, the values above apply; a saved file overrides them for chat, `/retrieval/query` and live search |
 
 ## Chat and question answering
 
@@ -167,9 +168,9 @@ Never commit `.env`. Outside `ENV=development`, the backend refuses to start wit
 | `STT_ENABLED` | `True` | Voice questions |
 | `WHISPER_STT_URL` | empty = `http://whisper-voice:9000` | Speech-to-text service (the `whisper` service has no speech model since AL-426) |
 | `STT_TIMEOUT_SECONDS` / `STT_MAX_UPLOAD_BYTES` | `60` / 10 MB | |
-
-> **Upgrade slot: live voice conversation.** Its settings (for example text-to-speech service, voice and
-> limits) go in this section when merged.
+| `TTS_ENABLED` | `True` | Spoken replies (Live voice, Listen) |
+| `WHISPER_TTS_URL` | empty = the STT URL | Text-to-speech service (Kokoro in `whisper-voice`) |
+| `TTS_TIMEOUT_SECONDS` / `TTS_MAX_CHARS` / `TTS_RATE_LIMIT_PER_MINUTE` | `30` / `600` / `120` | Per sentence; per user per minute |
 
 ## Docker Compose only
 
@@ -178,6 +179,9 @@ Never commit `.env`. Outside `ENV=development`, the backend refuses to start wit
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_PORT` | `rag_db` / `postgres` / `postgres` / `5432` | Database container |
 | `REDIS_PORT`, `OLLAMA_PORT`, `WHISPER_PORT`, `BACKEND_PORT` | `6379`, `11434`, `9000`, `8000` | Laptop-side ports (loopback only) |
 | `VOICE_WHISPER_MODEL` | `base` | Speech model baked into `whisper-voice` |
+| `WHISPER_VOICE_PORT` | `9001` | Laptop-side port of `whisper-voice` |
+| `VOICE_TTS_VOICE` / `VOICE_BEAM_SIZE` | `af_heart` / `1` | Kokoro voice; faster-whisper beam size |
+| `VOICE_STT_THREADS` / `VOICE_TTS_THREADS` / `VOICE_CPUS` / `VOICE_MEM_LIMIT` | `6` / `6` / `6` / `2g` | `whisper-voice` resources |
 | `BACKEND_CPUS` / `BACKEND_MEMORY`, `WORKER_CPUS` / `WORKER_MEMORY` | `4` / `4g` | Resource caps |
 | `WORKER_CONCURRENCY` | `1` | Celery processes |
 | `PUBLIC_BIND` / `HTTP_PORT` / `HTTPS_PORT` / `SITE_ADDRESS` | `127.0.0.1` / `80` / `443` / `localhost` | Caddy |
