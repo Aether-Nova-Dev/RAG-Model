@@ -121,10 +121,6 @@ ALLOWED_MIME_TYPES = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".txt": "text/plain",
-    ".md": "text/markdown",
-    ".csv": "text/csv",
-    ".xml": "application/xml",
-    ".xls": "application/vnd.ms-excel",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     # FR-084 / AL-344: images are read with OCR inside the parser sandbox.
@@ -137,13 +133,9 @@ VIEWABLE_MIME_TYPES = frozenset(
     {
         "application/pdf",
         "text/plain",
-        "text/markdown",
-        "text/csv",
-        "application/xml",
         "image/png",
         "image/jpeg",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/vnd.ms-excel",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     }
@@ -298,17 +290,14 @@ async def _validate_file_magic_bytes(file: UploadFile, suffix: str) -> None:
         if detected_mime in {"application/zip", expected_mime} and is_ooxml:
             detected_mime = expected_mime
 
-    if suffix == ".xls" and header.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
-        detected_mime = expected_mime
-
-    if suffix in {".txt", ".md", ".csv", ".xml"}:
+    if suffix == ".txt":
         if b"\x00" in header:
             detected_mime = "application/octet-stream"
         try:
             codecs.getincrementaldecoder("utf-8")().decode(header, final=False)
         except UnicodeDecodeError:
             detected_mime = "application/octet-stream"
-        if detected_mime.startswith("text/") or detected_mime in {"application/xml", expected_mime}:
+        if detected_mime.startswith("text/"):
             detected_mime = expected_mime
 
     if detected_mime != expected_mime:

@@ -37,24 +37,16 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg"}
 IMAGE_MIME_TYPES = {"image/png", "image/jpeg"}
 SUPPORTED_EXTENSIONS = {
     ".txt",
-    ".md",
-    ".csv",
-    ".xml",
     ".pdf",
     ".docx",
-    ".xls",
     ".xlsx",
     ".pptx",
     *IMAGE_EXTENSIONS,
 }
 SUPPORTED_MIME_TYPES = {
     "text/plain",
-    "text/markdown",
-    "text/csv",
-    "application/xml",
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/vnd.ms-excel",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     *IMAGE_MIME_TYPES,

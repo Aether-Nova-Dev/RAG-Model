@@ -154,13 +154,9 @@ export async function publishDocument(id: string): Promise<Document & { warning?
 export const VIEWABLE_MIME_TYPES = new Set([
   'application/pdf',
   'text/plain',
-  'text/markdown',
-  'text/csv',
-  'application/xml',
   'image/png',
   'image/jpeg',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 ]);
