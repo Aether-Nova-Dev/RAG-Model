@@ -14,7 +14,7 @@
 </style></head><body>
 <div class="eyebrow">Models and measured results</div><div class="brand">AETHER LINK</div>
 <h1>AI models &amp; evaluation</h1>
-<p class="sub">Answers from hosted models with automatic fallback; embeddings, OCR and speech-to-text run in our own containers.</p>
+<p class="sub">Answers from hosted models with automatic fallback; embeddings, OCR and speech run in our own containers.</p>
 <div class="cols">
   <div>
     <h2>Models</h2>
@@ -25,7 +25,7 @@
       <tr><td><b>qwen-plus</b><div class="where">Alibaba Model Studio</div></td><td>Second provider if every Groq model fails</td></tr>
       <tr><td><b>nomic-embed-text</b><div class="where">ollama container</div></td><td>768-number meaning-vectors for chunks and questions</td></tr>
       <tr><td><b>Tesseract + RapidOCR</b><div class="where">whisper container</div></td><td>Adaptive OCR for scans, photos and images in PDFs</td></tr>
-      <tr><td><b>Whisper base</b><div class="where">whisper container</div></td><td>Voice questions to text</td></tr>
+      <tr><td><b>faster-whisper base</b> + <b>Kokoro</b><div class="where">whisper-voice container</div></td><td>Speech to text, and spoken answers</td></tr>
       <tr><td><b>bge-reranker-v2-m3</b><div class="where">backend</div></td><td>Optional re-ranking on the search API</td></tr>
     </table>
   </div>
