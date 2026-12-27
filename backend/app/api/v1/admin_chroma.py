@@ -6,6 +6,7 @@ Sync ChromaDB HttpClient calls run via `asyncio.to_thread`.
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Annotated, Any
 from urllib.parse import quote
 
@@ -37,6 +38,35 @@ from backend.app.services.chroma_admin import (
     ChromaOriginalNotFoundError,
     parse_date_bound,
 )
+
+logger = logging.getLogger(__name__)
+
+# Responses never carry raw exception text (it can name hosts, ports, paths or library internals).
+# The real error is logged; the admin sees one of these fixed messages.
+CHROMA_UNAVAILABLE = "ChromaDB is unavailable. Check the chromadb container and try again."
+CHROMA_UNEXPECTED = "The ChromaDB console hit an unexpected error. Details are in the backend logs."
+
+
+def _chroma_reachable() -> bool:
+    try:
+        chroma_admin.get_chroma_client().heartbeat()
+    except Exception:
+        return False
+    return True
+
+
+async def _chroma_failure(exc: Exception, action: str) -> HTTPException:
+    """Turn an unexpected exception into a safe HTTP error, logging the real one.
+
+    503 when ChromaDB itself does not answer a heartbeat; otherwise the fault is ours (500), so a
+    bug is not reported as "ChromaDB unavailable".
+    """
+    if await asyncio.to_thread(_chroma_reachable):
+        logger.error("ChromaDB admin: %s failed with an unexpected error", action, exc_info=exc)
+        return HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=CHROMA_UNEXPECTED)
+    logger.warning("ChromaDB admin: %s failed, ChromaDB is unreachable", action, exc_info=exc)
+    return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=CHROMA_UNAVAILABLE)
+
 
 router = APIRouter(
     prefix="/admin/chromadb",
@@ -129,10 +159,7 @@ async def list_collections(
     try:
         return await asyncio.to_thread(chroma_admin.list_chroma_collections, kind, q, users)
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
-        ) from exc
+        raise await _chroma_failure(exc, "list collections") from exc
 
 
 @router.get("/collections/{collection_name}", response_model=ChromaCollectionDetailResponse)
@@ -157,10 +184,7 @@ async def get_collection_detail(
             detail=str(exc),
         ) from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
-        ) from exc
+        raise await _chroma_failure(exc, "get collection detail") from exc
 
 
 @router.delete("/collections/{collection_name}", response_model=ChromaActionResponse)
@@ -189,10 +213,7 @@ async def delete_collection(
             detail=str(exc),
         ) from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
-        ) from exc
+        raise await _chroma_failure(exc, "delete collection") from exc
 
     await audit_log.record_security_event(
         event_type="chromadb_collection_deleted",
@@ -231,10 +252,7 @@ async def list_documents(
             requesting_user_id=str(admin.id),
         )
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
-        ) from exc
+        raise await _chroma_failure(exc, "list documents") from exc
     return ChromaDocumentsResponse(
         items=items,
         total=len(items),
@@ -270,10 +288,7 @@ async def get_document_detail(
             detail=str(exc),
         ) from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
-        ) from exc
+        raise await _chroma_failure(exc, "get document detail") from exc
 
 
 @router.post("/documents/bulk-delete", response_model=ChromaActionResponse)
@@ -286,10 +301,7 @@ async def bulk_delete_documents(
     try:
         res = await asyncio.to_thread(chroma_admin.delete_chroma_documents, payload.targets)
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
-        ) from exc
+        raise await _chroma_failure(exc, "bulk delete documents") from exc
 
     await audit_log.record_security_event(
         event_type="chromadb_documents_deleted",
@@ -338,10 +350,7 @@ async def bulk_download_documents(
             detail=str(exc),
         ) from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
-        ) from exc
+        raise await _chroma_failure(exc, "bulk download documents") from exc
 
     await audit_log.record_security_event(
         event_type="chromadb_documents_downloaded",
