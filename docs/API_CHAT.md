@@ -2,7 +2,7 @@
 
 Ask a question about your documents and get an answer grounded in them, with numbered citations.
 Schemas: `backend/app/schemas/chat.py`. Code: `backend/app/api/v1/chat.py`, `backend/app/services/qa.py`.
-Updated 25 Dec 2026 (`develop` `7609ed2`). How the answer is built: [AI_PIPELINE.md](AI_PIPELINE.md).
+Updated 27 Dec 2026 (`develop` `2bcd227`). How the answer is built: [AI_PIPELINE.md](AI_PIPELINE.md).
 
 ## `POST /api/v1/chat/ask`
 
@@ -148,7 +148,8 @@ public documents only. ChromaDB is searched only inside the allowed document ids
 
 ## Ask-only access: downloads
 
-`GET /api/v1/documents/{id}/download` is **owner only**. Other users can ask about a public document, see
+`GET /api/v1/documents/{id}/download` is **owner only**, for admins too (an admin can still export a
+*public* original from the ChromaDB console, never another user's private one). Other users can ask about a public document, see
 the cited passages and open the safe preview (`GET /documents/{id}/content`), but downloading the
 original returns `404` (the same as a missing document) and is written to the audit log as
 `download_blocked`.

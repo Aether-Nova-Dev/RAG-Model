@@ -6,7 +6,7 @@ Numbers come from `backend/app/core/config.py`, [EVALUATION.md](../EVALUATION.md
 
 | Slide | What it shows |
 | --- | --- |
-| [01_system_architecture](01_system_architecture.png) | Every service and how they connect: browser → Caddy (HTTPS) → nginx → FastAPI; PostgreSQL with RLS, Redis, Celery worker, ChromaDB, Ollama embeddings, `whisper` (OCR + speech-to-text), ClamAV, parser sandbox, Firebase sign-in, hosted LLM APIs. Includes the live-voice upgrade slot |
+| [01_system_architecture](01_system_architecture.png) | Every service and how they connect: browser → Caddy (HTTPS) → nginx → FastAPI; PostgreSQL with RLS, Redis, Celery worker, ChromaDB, Ollama embeddings, `whisper` (OCR) and `whisper-voice` (speech-to-text, spoken answers), ClamAV, parser sandbox, Firebase sign-in, hosted LLM APIs |
 | [02_upload_pipeline](02_upload_pipeline.png) | Staged upload: checks → queued → ClamAV scan → sandbox parsing → adaptive OCR → near-duplicate check → 400 / 80-token chunks → embeddings → safe preview copy → indexed |
 | [03_question_pipeline](03_question_pipeline.png) | Intent router → hybrid search → RLS re-check of every chunk → relevance and evidence rules → injection cleaning → hosted LLM with fallback → cited, highlighted answer |
 | [04_thresholds_and_decisions](04_thresholds_and_decisions.png) | Every threshold (router 0.65, distance 0.55, best + 0.12, evidence rule, 6,000-token context, 0.68 / 0.83, search 0.5 / 0.2, 50 % near-duplicate, limits) and what it decides |

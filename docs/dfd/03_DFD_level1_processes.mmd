@@ -11,11 +11,11 @@ flowchart TB
     P4((4<br/>Search and<br/>answer questions))
     P5((5<br/>Public guest<br/>Q&amp;A))
     P6((6<br/>Administration<br/>and audit))
-    P7((7<br/>Voice input))
+    P7((7<br/>Voice: dictation,<br/>live voice, Listen))
 
     D1[(D1 PostgreSQL<br/>users, documents, chunks, images,<br/>conversations, citations, audit log)]
     D2[(D2 ChromaDB<br/>private and public vectors)]
-    D3[(D3 File storage<br/>staging, originals, previews,<br/>images, quarantine)]
+    D3[(D3 File storage<br/>staging, originals, previews,<br/>images, quarantine, search settings)]
     D4[(D4 Redis<br/>job queue, token blacklist,<br/>rate limits, guest counters)]
 
     U -- "Firebase ID token" --> P1
@@ -24,11 +24,11 @@ flowchart TB
     P1 <-- "user record" --> D1
     P1 <-- "blacklisted tokens" --> D4
 
-    U -- "file + visibility + collection" --> P2
+    U -- "files + visibility + collection (queued, waits on 429)" --> P2
     P2 -- "staged file" --> D3
     P2 -- "document row (queued)" --> D1
-    P2 -- "processing job" --> D4
-    P2 -- "accepted / rejected" --> U
+    P2 <-- "processing job, upload rate counters" --> D4
+    P2 -- "accepted / rejected / wait N s" --> U
 
     D4 -- "next job" --> P3
     D3 -- "staged file" --> P3
@@ -39,6 +39,7 @@ flowchart TB
     U -- "question" --> P4
     D1 -- "history, ownership check (RLS), keyword index" --> P4
     D2 -- "candidate passages" --> P4
+    D3 -- "active search settings" --> P4
     P4 -- "question, turns, passages" --> L
     L -- "intent, answer" --> P4
     P4 -- "saved turn + citations" --> D1
@@ -51,10 +52,12 @@ flowchart TB
     P5 -- "answer + excerpts" --> G
 
     U -- "audio" --> P7
-    P7 -- "transcript" --> U
+    P7 -- "transcribed question" --> P4
+    P4 -- "answer text" --> P7
+    P7 -- "transcript, spoken reply" --> U
 
-    A -- "wipe, quarantine, showcase, roles" --> P6
+    A -- "wipe, quarantine, showcase, roles, storage limits, search settings" --> P6
     D1 <-- "user health, audit events" --> P6
-    D2 <-- "collections, integrity, delete" --> P6
-    P6 -- "delete user files" --> D3
-    P6 -- "reports" --> A
+    D2 <-- "all collections incl. private chunk text, delete, export" --> P6
+    P6 -- "delete user files, save search settings" --> D3
+    P6 -- "reports, chunk text, exports" --> A

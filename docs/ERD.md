@@ -1,20 +1,20 @@
 # Entity-Relationship Diagram (ERD)
 
-Aether Link stores relational data in **PostgreSQL 17**: 14 application tables plus `alembic_version`.
+Aether Link stores relational data in **PostgreSQL 17**: 13 application tables plus `alembic_version`.
 
 | Checked against | Value |
 |---|---|
-| Branch | `develop` (commit `7609ed2`, 25 Dec 2026) |
+| Branch | `develop` (commit `2bcd227`, 27 Dec 2026; no schema change since 22 Dec) |
 | Migration head | `a6c2e9f4b8d1` (per-user storage limit, FR-085 / AL-351) |
-| Sources | SQLAlchemy models in `backend/app/models/`, the migrations in `backend/alembic/versions/`, and the live database's foreign keys and CHECK constraints (read 25 Dec 2026) |
-| Last updated | 25 Dec 2026 |
+| Sources | SQLAlchemy models in `backend/app/models/`, the migrations in `backend/alembic/versions/`, and the live database's columns, foreign keys, RLS flags and policies (read 27 Dec 2026) |
+| Last updated | 27 Dec 2026 |
 
 Search vectors are **not** in PostgreSQL: they live in ChromaDB (one private collection per user,
 `user_{user_id}_private`, plus the shared `public_knowledge` collection). `document_chunks.chroma_id`
-links each PostgreSQL chunk row to its vector. Files live on disk (see `ARCHITECTURE.md` §6).
+links each PostgreSQL chunk row to its vector. Files live on disk (see `ARCHITECTURE.md` §8).
 
 Rendered image: [`erd/01_ERD_database.png`](erd/01_ERD_database.png) (source `erd/01_ERD_database.mmd`,
-re-render with `python docs/tools/render_docs.py diagrams`).
+re-render with `python -I docs/tools/render_docs.py diagrams`).
 
 ```mermaid
 erDiagram
@@ -180,7 +180,7 @@ erDiagram
 ## Document status values
 
 `check_document_status` allows: `pending` (old name, kept for existing rows), `queued`, `scanning`,
-`processing`, `indexed`, `failed`, `rejected`. The lifecycle is drawn in `ARCHITECTURE.md` §5.3.
+`processing`, `indexed`, `failed`, `rejected`. The lifecycle is drawn in `ARCHITECTURE.md` §4.4.
 
 ## Relationship rules
 
@@ -229,7 +229,7 @@ narrow job that RLS would otherwise block; each checks the caller's `app.user_id
 
 ## Security notes
 
-- **Row-level security is enabled and forced on 13 tables**: every table except `users` and
+- **Row-level security is enabled and forced on 12 tables**: every table except `users` and
   `alembic_version`. `users` is exempt on purpose (sign-in must find a user before an identity
   exists); `rag_app` may only SELECT, INSERT and UPDATE it, never DELETE. The exemptions and their
   reasons are listed in `backend/tests/test_rls_guard.py`, which fails CI for any other table without
@@ -242,7 +242,11 @@ narrow job that RLS would otherwise block; each checks the caller's `app.user_id
   and `users.full_name` are stored as plaintext (migration `b7e4c9a2f105`).
 - Duplicate uploads are detected by `documents.file_hash` (exact, SHA-256) and by the MinHash tables
   (near-duplicates of 50% or more).
-- New tables must follow the RLS workflow in `ARCHITECTURE.md` §7.4, or every request touching them
+- RLS limits what the app sees **through PostgreSQL**. Admins can still read private chunk text in
+  ChromaDB through the ChromaDB console, and the `postgres` superuser bypasses RLS: see
+  [PRIVACY_AND_ACCESS.md](PRIVACY_AND_ACCESS.md).
+- Admin search settings are not in the database: they are a JSON file (`UPLOAD_DIR/system_settings.json`).
+- New tables must follow the RLS workflow in `ARCHITECTURE.md` §9.4, or every request touching them
   fails with "permission denied".
 
 ## Migration chain (oldest → head)

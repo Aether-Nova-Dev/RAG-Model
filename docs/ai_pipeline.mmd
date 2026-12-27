@@ -3,7 +3,7 @@ flowchart TB
         I1["Upload checks<br/>type, size, python-magic, SHA-256"] --> I2["Stage + queue"]
         I2 --> I3["ClamAV malware scan"]
         I3 --> I4["Sandbox parsing<br/>no network, 2 GB, 600 s"]
-        I4 --> I5["OCR of images<br/>whisper: Tesseract + RapidOCR"]
+        I4 --> I5["OCR of images<br/>whisper: Tesseract + RapidOCR,<br/>handwriting route"]
         I5 --> I6["Near-duplicate check<br/>MinHash, 50% or more"]
         I6 --> I7["Clean + chunk<br/>400 tokens / 80 overlap"]
         I7 --> I8["Enrich<br/>page, section, summary"]
@@ -18,7 +18,7 @@ flowchart TB
 
     subgraph ANS["Answering: every question (POST /chat/ask)"]
         Q1["Question + recent turns"] --> Q2["Intent router<br/>chat / general / document / refuse"]
-        Q2 --> Q3["Hybrid search<br/>semantic + BM25, rank fusion"]
+        Q2 --> Q3["Hybrid search (default)<br/>semantic + BM25, rank fusion"]
         Q3 --> Q4["RLS re-check of every passage"]
         Q4 --> Q5["Relevance cut + evidence rule"]
         Q5 --> Q6["Injection cleaning<br/>context window 6,000 tokens"]
@@ -27,8 +27,15 @@ flowchart TB
         Q8 --> Q9["Answer + sources<br/>saved with citations"]
     end
 
+    subgraph VOICE["Voice (whisper-voice)"]
+        V1["Speech → text<br/>faster-whisper"]
+        V2["Answer sentences → speech<br/>Kokoro"]
+    end
+
     I9 --> CH
     I8 --> PG
     CH --> Q3
     PG --> Q3
     PG --> Q4
+    V1 --> Q1
+    Q9 --> V2

@@ -403,7 +403,7 @@ export class MicVad {
 
 // ------------------------------------------------------------------ text helpers
 
-/** Remove markdown, links and [1]-style citations so they are neither shown under the orb nor spoken. */
+/** Remove markdown, links and [1]-style citations so they are neither shown in the voice bar nor spoken. */
 export function cleanForSpeech(text: string): string {
   return text
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -481,7 +481,7 @@ export interface SpeechPlayerOptions {
   onSentenceStart?: (text: string) => void;
   /** Called when everything queued has been spoken and no more text is expected. */
   onIdle?: () => void;
-  /** Agent voice level 0..1 (for the orb). */
+  /** Agent voice level 0..1 (for the voice bar's level meter). */
   onLevel?: (level: number) => void;
   /** Server TTS failed; switched to the browser voice. */
   onFallback?: () => void;

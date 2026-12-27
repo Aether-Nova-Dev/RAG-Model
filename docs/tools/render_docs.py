@@ -29,6 +29,7 @@ DIAGRAMS: dict[str, tuple[int, int]] = {
     "dfd/03_DFD_level1_processes.mmd": (2200, 3000),
     "dfd/04_DFD_level2_document_processing.mmd": (2600, 1600),
     "dfd/05_DFD_level2_question_answering.mmd": (2600, 1600),
+    "dfd/06_DFD_level2_live_voice.mmd": (2600, 1200),
     "ai_pipeline.mmd": (1800, 3000),
 }
 

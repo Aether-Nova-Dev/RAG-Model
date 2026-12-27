@@ -9,10 +9,15 @@ To regenerate the raw list:
 git log develop --merges --first-parent --format='%cs %s%n%b'
 ```
 
-## Upgrade slots
+## Planned
 
 | Planned | Where it lands |
 |---|---|
+| LMS synchronisation (Faisal) | Branch `feature/aetherlink-extension-integration`, to be reopened as a PR into `develop` |
+| Background voices in Live voice (AL-456) | `services/liveAudio.ts`, `useLiveVoice.ts` |
+| Next items | Add a row here when the PR is opened |
+
+---|---|
 | Live voice conversation (speak a question, hear the answer) | `whisper-voice` service, `/api/v1/speech/*`, chat composer. See [ARCHITECTURE.md §10](ARCHITECTURE.md) |
 | Upload queue: no per-user document cap, 1,000 files per selection, 60 files per minute, the upload list waits on 429 (AL-459) | `upload_limits.py`, `/documents/upload-check`, `useUploadQueue.ts` |
 | Next items | Add a row here when the PR is opened |
@@ -23,6 +28,15 @@ git log develop --merges --first-parent --format='%cs %s%n%b'
 
 | Date | PR | Change |
 |---|---|---|
+| 2026-12-27 | #143 | Upload queue: no per-user document cap, 1,000 files per selection, 60 files per minute, the upload list waits on 429 and continues (AL-459) |
+| 2026-12-27 | #142 | Remove the unused reply-follow helper; longer test timeouts so the full frontend run is stable (AL-428, AL-432) |
+| 2026-12-27 | #141 | New UI: Live voice bar replaces the orb, UI sounds (off by default), snow effects, admin System Settings for search mode and thresholds, root `DESIGN.md` and `PRODUCT.md` |
+| 2026-12-27 | #139 | Live voice speaks answers that arrive whole, such as the no-information reply (AL-428) |
+| 2026-12-26 | #137 | Live voice closes on a click or any key; long replies follow the spoken sentence (AL-428) |
+| 2026-12-26 | #135 | Handwriting route with RapidOCR PP-OCRv6; the `whisper` service is OCR only, without PyTorch (AL-425, AL-426) |
+| 2026-12-25 | #134 | Live voice conversation and Listen with the new `whisper-voice` container: faster-whisper speech-to-text, Kokoro text-to-speech (AL-428) |
+| 2026-12-25 | #133 | Remove Cloudflare Tunnel support from Caddy |
+| 2026-12-25 | #131 | Documentation, diagrams and slides updated to `develop`; evaluation report fixed |
 | 2026-12-25 | #130 | 1 GB uploads and admin-set per-user storage limits (FR-085 / AL-350 – AL-352) |
 | 2026-12-25 | #129 | Lens magnifier in the PDF and TXT viewers |
 | 2026-12-24 | #128 | ChromaDB explorer API and admin page, User Health redesign, unified sticky header with sidebar toggle |

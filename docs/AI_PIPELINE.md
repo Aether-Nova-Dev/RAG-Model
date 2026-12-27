@@ -1,7 +1,7 @@
 # Aether Link AI Pipeline and Models
 
-Status: **25 Dec 2026**, `develop` commit `7609ed2`. Picture source: `ai_pipeline.mmd`
-(re-render with `python docs/tools/render_docs.py diagrams`).
+Status: **27 Dec 2026**, `develop` commit `2bcd227`. Picture source: `ai_pipeline.mmd`
+(re-render with `python -I docs/tools/render_docs.py diagrams`).
 
 ![AI pipeline: ingestion and answering](ai_pipeline.png)
 
@@ -15,8 +15,8 @@ and a hosted language model writes an answer from them with numbered citations.
 
 **What leaves our servers:** answers come from hosted APIs (Groq, then Alibaba
 Cloud Model Studio). The question, recent conversation turns and the retrieved passages are sent to that
-provider. Documents, files and vectors stay on our servers. Embeddings, OCR and speech-to-text run in our
-own containers. Fully offline answers are still possible with `LLM_PROVIDERS=ollama`.
+provider. Documents, files and vectors stay on our servers. Embeddings, OCR, speech-to-text and text-to-speech
+run in our own containers. Fully offline answers are still possible with `LLM_PROVIDERS=ollama`.
 
 ## Models
 
@@ -28,8 +28,9 @@ own containers. Fully offline answers are still possible with `LLM_PROVIDERS=oll
 | `qwen2.5:3b` | Optional offline answer model | `ollama` container | Only when `ollama` is in `LLM_PROVIDERS` and `OLLAMA_EXTRA_MODELS=qwen2.5:3b` |
 | `nomic-embed-text` v1.5 | Embeddings: 768-number meaning-vectors for chunks and questions | `ollama` container | Changing it requires re-indexing; each chunk records its `embedding_model` |
 | Tesseract (`eng`, `ara`, OSD) | Primary OCR in the adaptive pipeline | `whisper` container | Preprocessing, layout and quality checks in `docker/whisper/ocr_pipeline/` |
-| RapidOCR (PaddleOCR, ONNX) | OCR fallback for weak regions | `whisper` container | Skipped if the sandbox OOM retry asks for Tesseract only |
-| OpenAI Whisper `base` | Speech-to-text for voice questions | `whisper` container | `WHISPER_MODEL`; `POST /api/v1/speech/transcribe` |
+| RapidOCR PP-OCRv6 small (ONNX) | OCR fallback for weak regions, and the whole page when it looks handwritten (AL-426) | `whisper` container | `OCR_RAPID_*`, `OCR_HANDWRITING_*`; skipped if the sandbox OOM retry asks for Tesseract only. Engines compared in [HANDWRITING_OCR_SPIKE.md](HANDWRITING_OCR_SPIKE.md) |
+| faster-whisper `base` (int8, CTranslate2) | Speech-to-text for Dictate and Live voice | `whisper-voice` container | `VOICE_WHISPER_MODEL`, beam size 1; `POST /api/v1/speech/transcribe` |
+| Kokoro v1.0 (int8 ONNX), voice `af_heart` | Text-to-speech for Live voice and Listen | `whisper-voice` container | `VOICE_TTS_VOICE`; one sentence per call, â‰¤ 600 characters; `POST /api/v1/speech/synthesize` |
 | `BAAI/bge-reranker-v2-m3` | Cross-encoder re-ranker | Backend (Hugging Face cache) | Opt-in on `POST /retrieval/query` only (`rerank: true`); not used by chat |
 
 Provider fallback (`services/llm.py`): providers without a key are skipped; timeouts, 429 and 5xx are
@@ -83,7 +84,8 @@ half-processed becomes searchable. Diagram: [ARCHITECTURE.md](ARCHITECTURE.md) Â
    - *Out of scope* (prompt injection, live external actions) gets a controlled refusal, no retrieval.
 4. **Document targeting**: `@filename` or a bare filename limits the search to that document; follow-ups
    such as "put that in a table" reuse the previous turn's question and documents.
-5. **Hybrid retrieval** (`hybrid_search.py`): semantic + BM25, merged by reciprocal rank fusion,
+5. **Hybrid retrieval** (`hybrid_search.py`; the mode can be switched to semantic or keyword in the
+   admin System Settings): semantic + BM25, merged by reciprocal rank fusion,
    `QA_RETRIEVAL_K` = 6 passages (30 for comparisons, â‰¤ 3 per document, â‰¤ 4 documents). Every candidate
    passes `query_authorized_chunks` / RLS re-checks. Falls back to vector search if hybrid fails.
 6. **Relevance and evidence**: drop passages farther than `QA_MAX_DISTANCE` (0.55) or more than
@@ -102,6 +104,22 @@ half-processed becomes searchable. Diagram: [ARCHITECTURE.md](ARCHITECTURE.md) Â
     (agree / differ / contradict with quotes).
 12. **Save**: the turn, its metadata and normalised `citations` rows (citation privacy filter, PR #91).
 
+## Voice: from speech to a spoken answer
+
+Live voice (AL-428) is a front end to the same question-answering pipeline, not a second one:
+
+1. **Listen**: the browser detects speech by energy against an adaptive noise floor and cuts one
+   utterance (16 kHz, at most 30 s; clicks and coughs under 300 ms are dropped).
+2. **Transcribe**: `POST /speech/transcribe` â†’ faster-whisper in `whisper-voice`.
+3. **Ask**: the text goes to `POST /chat/ask` like a typed question (same routing, retrieval,
+   RLS checks, citations and history).
+4. **Speak**: the streamed answer is cut into sentences; each one goes to `POST /speech/synthesize`
+   (Kokoro) and is played in order. Answers that arrive in one piece are spoken too.
+5. **Interrupt**: speaking over the reply pauses it; a real question replaces it, "stop" ends it,
+   and echo of the agent's own voice resumes it.
+
+Dictate uses only step 2; Listen uses only step 4 for an answer already on screen.
+
 ## Security and isolation
 
 | Where | Protection |
@@ -111,8 +129,9 @@ half-processed becomes searchable. Diagram: [ARCHITECTURE.md](ARCHITECTURE.md) Â
 | PostgreSQL chunks | FORCE RLS mirroring `documents`; insert only for your own document with the same visibility |
 | Prompt | `<context>` data block; instruction-like sentences removed; breakout tags neutralised; router refuses injection |
 | Output | Citations only to authorised passages; no `user_id` in responses; system-prompt leaks withheld |
-| Files | Parsing only in the sandbox; OCR and STT in the dedicated `whisper` container |
+| Files | Parsing only in the sandbox; OCR in the `whisper` container; speech in `whisper-voice`; audio is never stored |
 | Hosted LLM | Only the question, history and authorised passages are sent; keys in `.env`, never logged |
+| Admin access | Admins can read every chunk's text (private included) in the ChromaDB console, but not other users' original files or conversations: [PRIVACY_AND_ACCESS.md](PRIVACY_AND_ACCESS.md) |
 
 ## Configuration (most important; all in [CONFIGURATION.md](CONFIGURATION.md))
 
@@ -168,11 +187,11 @@ Retrieval: Hit@1 0.91, MRR 0.94, Recall@5 1.00. Document processing (chunk + emb
 character error rate drops from 0.160 (plain Tesseract) to 0.038 with the adaptive pipeline, and word error rate
 from 0.195 to 0.025. Median time is 0.27 s per image.
 
-## Upgrade slots
+## Open items
 
-| Slot | Notes |
+| Item | Notes |
 | --- | --- |
-| Live voice conversation | Speech in, spoken answers out; add its models (speech-to-text, text-to-speech) to "Models" and its flow after "Question answering" when merged |
-| Re-ranking in chat | `bge-reranker-v2-m3` is already wired into `/retrieval/query`; can be switched on for chat on a GPU host |
+| Re-ranking in chat | `bge-reranker-v2-m3` is already wired into `/retrieval/query`; can be switched on for chat on a GPU host after measuring its effect |
 | Offline answers | `LLM_PROVIDERS=ollama` with `OLLAMA_EXTRA_MODELS=qwen2.5:3b` |
-| Handwriting OCR | Normal handwriting (AL-425 / AL-426) plugs into the adaptive OCR pipeline in `docker/whisper/ocr_pipeline/` |
+| Background voices | A voice from another device can be taken as a question in Live voice (AL-456) |
+| Doctors' handwriting | Not supported; normal handwriting is (AL-425 / AL-426) |
