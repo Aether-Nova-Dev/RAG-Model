@@ -157,8 +157,6 @@ export const VIEWABLE_MIME_TYPES = new Set([
   'image/png',
   'image/jpeg',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 ]);
 
 export function isViewableDocument(doc: Pick<Document, 'mime_type' | 'filename'>): boolean {
@@ -167,16 +165,10 @@ export function isViewableDocument(doc: Pick<Document, 'mime_type' | 'filename'>
   return (
     lower.endsWith('.pdf') ||
     lower.endsWith('.txt') ||
-    lower.endsWith('.md') ||
-    lower.endsWith('.csv') ||
-    lower.endsWith('.xml') ||
     lower.endsWith('.png') ||
     lower.endsWith('.jpg') ||
     lower.endsWith('.jpeg') ||
-    lower.endsWith('.docx') ||
-    lower.endsWith('.xls') ||
-    lower.endsWith('.xlsx') ||
-    lower.endsWith('.pptx')
+    lower.endsWith('.docx')
   );
 }
 

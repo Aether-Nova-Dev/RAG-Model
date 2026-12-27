@@ -26,6 +26,10 @@ export default function createContentApp(): HTMLDivElement {
     pill.setAttribute('aria-label', `Open ${PRODUCT_NAME} sidebar`)
     pill.addEventListener('click', () => {
       chrome.runtime.sendMessage({type: 'openSidebar'})
+      const minimized = pill.dataset.minimized === 'true'
+      pill.dataset.minimized = minimized ? 'false' : 'true'
+      text.style.display = minimized ? '' : 'none'
+      pill.style.padding = minimized ? '' : '0.5rem'
     })
   }
 

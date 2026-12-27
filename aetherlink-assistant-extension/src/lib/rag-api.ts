@@ -174,7 +174,7 @@ export async function uploadLocalFile(
 
 export async function askRag(
   query: string,
-  options: { collectionId?: string; visibility?: "private" | "public" | "all" } = {},
+  options: { collectionId?: string; documentId?: string; visibility?: "private" | "public" | "all" } = {},
 ): Promise<string> {
   const res = await ragFetch("/api/v1/chat/ask", {
     method: "POST",
@@ -182,6 +182,7 @@ export async function askRag(
     body: JSON.stringify({
       question: query,
       ...(options.collectionId ? { collection_ids: [options.collectionId] } : {}),
+      ...(options.documentId ? { document_ids: [options.documentId] } : {}),
       ...(options.visibility && options.visibility !== "all" ? { visibility: options.visibility } : {}),
     }),
   });
@@ -466,4 +467,14 @@ export async function deleteBackendConversation(conversationId: string): Promise
     method: "DELETE",
   });
   return res.ok;
+}
+
+export async function deleteDocument(documentId: string): Promise<void> {
+  const res = await ragFetch(`/api/v1/documents/${documentId}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || `Failed to delete document (${res.status})`);
+  }
 }

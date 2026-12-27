@@ -121,8 +121,6 @@ ALLOWED_MIME_TYPES = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".txt": "text/plain",
-    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     # FR-084 / AL-344: images are read with OCR inside the parser sandbox.
     ".png": "image/png",
     ".jpg": "image/jpeg",
@@ -136,8 +134,6 @@ VIEWABLE_MIME_TYPES = frozenset(
         "image/png",
         "image/jpeg",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     }
 )
 
@@ -272,22 +268,17 @@ async def _validate_file_magic_bytes(file: UploadFile, suffix: str) -> None:
             except UnicodeDecodeError:
                 detected_mime = "application/octet-stream"
 
-    if suffix in {".docx", ".xlsx", ".pptx"}:
-        ooxml_markers = {
-            ".docx": "word/document.xml",
-            ".xlsx": "xl/workbook.xml",
-            ".pptx": "ppt/presentation.xml",
-        }
+    if suffix == ".docx":
         try:
             await file.seek(0)
             with zipfile.ZipFile(file.file) as archive:
                 entries = set(archive.namelist())
-            is_ooxml = "[Content_Types].xml" in entries and ooxml_markers[suffix] in entries
+            is_docx = "[Content_Types].xml" in entries and "word/document.xml" in entries
         except (OSError, zipfile.BadZipFile):
-            is_ooxml = False
+            is_docx = False
         finally:
             await file.seek(0)
-        if detected_mime in {"application/zip", expected_mime} and is_ooxml:
+        if detected_mime in {"application/zip", expected_mime} and is_docx:
             detected_mime = expected_mime
 
     if suffix == ".txt":

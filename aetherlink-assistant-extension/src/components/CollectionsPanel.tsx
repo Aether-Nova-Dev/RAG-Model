@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { FileText, FolderOpen, RefreshCw, Upload } from "lucide-react";
+import { FileText, FolderOpen, RefreshCw, Trash2, Upload } from "lucide-react";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
-import { fetchDocuments, uploadLocalFile, type RagCollection, type RagDocument } from "../lib/rag-api";
+import { deleteDocument, fetchDocuments, uploadLocalFile, type RagCollection, type RagDocument } from "../lib/rag-api";
 
 interface CollectionsPanelProps {
   isSignedIn: boolean;
@@ -130,18 +130,36 @@ export function CollectionsPanel({
                   {doc.filename}
                 </span>
               </div>
-              <span
-                className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                  doc.status === "indexed"
-                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                    : doc.status === "failed"
-                      ? "bg-destructive/15 text-destructive"
-                      : "bg-secondary text-secondary-foreground"
-                }`}
-                title={doc.error_message || doc.status}
-              >
-                {doc.status}
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                    doc.status === "indexed"
+                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                      : doc.status === "failed"
+                        ? "bg-destructive/15 text-destructive"
+                        : "bg-secondary text-secondary-foreground"
+                  }`}
+                  title={doc.error_message || doc.status}
+                >
+                  {doc.status}
+                </span>
+                <button
+                  type="button"
+                  title="Delete file"
+                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-destructive"
+                  onClick={async () => {
+                    try {
+                      await deleteDocument(doc.id);
+                      setDocs((prev) => prev.filter((d) => d.id !== doc.id));
+                      await onRefreshCollections();
+                    } catch (err) {
+                      setUploadStatus(err instanceof Error ? err.message : "Failed to delete file.");
+                    }
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           ))
         )}

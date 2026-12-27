@@ -291,7 +291,7 @@ export class MicVad {
 
     const onFrame = (frame: Float32Array) => this.handleFrame(frame);
     let worklet: AudioWorkletNode | null = null;
-    if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+    if (location.protocol !== 'chrome-extension:' && ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
       const url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'application/javascript' }));
       try {
         await ctx.audioWorklet.addModule(url);

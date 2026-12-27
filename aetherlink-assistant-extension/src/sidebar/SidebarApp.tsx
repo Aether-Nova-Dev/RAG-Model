@@ -34,6 +34,7 @@ import {
   fetchConversationMessages,
   fetchConversations,
   fetchCourseResources,
+  fetchDocuments,
   fetchEnrolledCourses,
   getMoodleSessionFromActiveTab,
   getRagConfig,
@@ -43,6 +44,7 @@ import {
   type MoodleCourse,
   type MoodleResource,
   type RagCollection,
+  type RagDocument,
   type RagUser,
 } from "../lib/rag-api";
 
@@ -62,6 +64,8 @@ export default function SidebarApp() {
   const [frontendUrl, setFrontendUrl] = useState("http://localhost:3000");
   const [collections, setCollections] = useState<RagCollection[]>([]);
   const [selectedCollectionId, setSelectedCollectionId] = useState("");
+  const [scopeDocs, setScopeDocs] = useState<RagDocument[]>([]);
+  const [selectedDocumentId, setSelectedDocumentId] = useState("");
   const [newCollectionName, setNewCollectionName] = useState("");
   const [ragStatus, setRagStatus] = useState("Checking RAG session...");
 
@@ -79,6 +83,18 @@ export default function SidebarApp() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [sessions, setSessions] = useState<{ id: string; title: string; updatedAt: number; messages: ChatItem[] }[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isSignedIn) {
+      setScopeDocs([]);
+      setSelectedDocumentId("");
+      return;
+    }
+    setSelectedDocumentId("");
+    fetchDocuments(selectedCollectionId || undefined)
+      .then((docs) => setScopeDocs(docs))
+      .catch(() => setScopeDocs([]));
+  }, [isSignedIn, selectedCollectionId]);
 
   useEffect(() => {
     if (!isSignedIn) return;
@@ -312,6 +328,7 @@ export default function SidebarApp() {
       try {
         const answer = await askRag(question, {
           collectionId: selectedCollectionId || undefined,
+          documentId: selectedDocumentId || undefined,
         });
         setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: "assistant", content: answer }]);
         onToken(answer);
@@ -330,6 +347,7 @@ export default function SidebarApp() {
     try {
       const answer = await askRag(text, {
         collectionId: selectedCollectionId || undefined,
+        documentId: selectedDocumentId || undefined,
         visibility: chatVisibility,
       });
       setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "assistant", content: answer }]);
@@ -651,6 +669,21 @@ export default function SidebarApp() {
                 <MessageSquarePlus className="size-3.5" />
               </button>
               <span className="text-muted-foreground ml-1">Scope:</span>
+              <select
+                value={selectedDocumentId}
+                onChange={(e) => setSelectedDocumentId(e.target.value)}
+                title="Choose whole collection or a specific file"
+                className="max-w-[140px] truncate rounded border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium text-foreground focus:outline-none"
+              >
+                <option value="">
+                  {collections.find((c) => c.id === selectedCollectionId)?.name || "All files"}
+                </option>
+                {scopeDocs.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.filename}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="flex items-center gap-1">
               {(["all", "private", "public"] as const).map((v) => (
