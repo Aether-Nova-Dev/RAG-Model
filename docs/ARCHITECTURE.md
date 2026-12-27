@@ -2,8 +2,8 @@
 
 Secure AI-powered document intelligence and context-aware RAG system (team Aether Link, Jira `AL`).
 
-This document describes the system as built on `develop` at commit `2bcd227` (27 Dec 2026, after PR
-#143). It was cross-checked against the code, `docker-compose.yml` and the live database schema and
+This document describes the system as built on `develop` at commit `2bcd227` (27 Dec 2026, after
+PR #143). It was cross-checked against the code, `docker-compose.yml` and the live database schema and
 RLS policies on that date.
 
 Related documents: who can see what in [PRIVACY_AND_ACCESS.md](PRIVACY_AND_ACCESS.md), data model in
@@ -125,7 +125,7 @@ sequenceDiagram
         A-->>B: 401 / 403
     end
     A-->>B: access JWT (HS256, iss/aud, 24 h) + refresh JWT (7 days)
-    Note over B,A: POST /auth/refresh rotates the pair; POST /auth/logout<br/>puts the token digest on the Redis blacklist (fails closed if Redis is down)
+    Note over B,A: POST /auth/refresh rotates the pair, POST /auth/logout<br/>puts the token digest on the Redis blacklist (fails closed if Redis is down)
 ```
 
 Google is the only sign-in method; `/signup` and `/verify-email` in the UI lead to `/login`. The first
@@ -151,7 +151,7 @@ sequenceDiagram
         D-->>C: 401
     end
     D->>DB: SELECT user WHERE id = sub AND NOT is_deleted
-    D->>DB: SET LOCAL ROLE rag_app; app.user_id; app.user_role
+    D->>DB: SET LOCAL ROLE rag_app, app.user_id, app.user_role
     Note over D,DB: after_begin hook re-applies the settings on every new transaction
     D->>H: current_user
     H->>DB: queries filtered by app code AND RLS policies
