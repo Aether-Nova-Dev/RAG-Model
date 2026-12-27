@@ -16,6 +16,7 @@ git log develop --merges --first-parent --format='%cs %s%n%b'
 | LMS synchronisation (Faisal) | Branch `feature/aetherlink-extension-integration`, to be reopened as a PR into `develop` |
 | Background voices in Live voice (AL-456) | `services/liveAudio.ts`, `useLiveVoice.ts` |
 | View shared public sources from chat citations, as their safe preview, view only (PR #146) | `documents.py` (`/content`), `SourcePreviewPanel.tsx`, audit event `public_document_viewed` |
+| Sign out of all devices (AL-458, FR-118) | `auth.py` (`POST /auth/logout-all`), `auth_state.py`, `deps.py`, Sessions section in `AccountModal.tsx`, audit event `auth_signed_out_everywhere` |
 | Next items | Add a row here when the PR is opened |
 
 ---
