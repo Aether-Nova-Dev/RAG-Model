@@ -191,7 +191,8 @@ def test_status_connected_and_unreachable(sample_world):
     with patch.object(chroma_admin, "get_chroma_client", side_effect=ConnectionError("boom")):
         bad = chroma_admin.get_chroma_status()
     assert bad.status == "not_reachable"
-    assert "boom" in (bad.error or "")
+    assert bad.error == chroma_admin.STATUS_NOT_REACHABLE
+    assert "boom" not in (bad.error or "")
 
 
 def test_reconnect_resets_client(sample_world):
@@ -889,3 +890,86 @@ def test_delete_documents_with_chunk_ids_deletes_only_targeted_chunks(sample_wor
                 "error": "No matching chunks found.",
             }
         ]
+
+
+# --- No raw exception text in responses -------------------------------------------------------
+
+SECRET = "tcp://chromadb:8000 refused at /srv/secret/path"
+
+
+class _DownClient:
+    def heartbeat(self):
+        raise ConnectionError(SECRET)
+
+
+def _admin_ns():
+    return SimpleNamespace(id=uuid.UUID("99999999-9999-9999-9999-999999999999"))
+
+
+@pytest.mark.asyncio
+async def test_endpoint_returns_fixed_503_when_chromadb_is_down():
+    with (
+        patch.object(chroma_admin, "get_chroma_client", return_value=_DownClient()),
+        patch.object(chroma_admin, "list_chroma_documents", side_effect=ConnectionError(SECRET)),
+        patch.object(admin_chroma, "_load_user_and_doc_lookups", new=AsyncMock(return_value=({}, {}))),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await admin_chroma.list_documents(admin=_admin_ns(), db=object())
+    assert exc.value.status_code == 503
+    assert exc.value.detail == admin_chroma.CHROMA_UNAVAILABLE
+    assert SECRET not in str(exc.value.detail)
+
+
+@pytest.mark.asyncio
+async def test_endpoint_reports_our_own_bug_as_500_not_chromadb_down(sample_world):
+    with (
+        patch.object(chroma_admin, "get_chroma_client", return_value=sample_world["client"]),
+        patch.object(chroma_admin, "list_chroma_documents", side_effect=KeyError(SECRET)),
+        patch.object(admin_chroma, "_load_user_and_doc_lookups", new=AsyncMock(return_value=({}, {}))),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await admin_chroma.list_documents(admin=_admin_ns(), db=object())
+    assert exc.value.status_code == 500
+    assert exc.value.detail == admin_chroma.CHROMA_UNEXPECTED
+    assert SECRET not in str(exc.value.detail)
+
+
+def test_status_and_reconnect_errors_are_fixed_texts(sample_world):
+    class StatsFail:
+        def heartbeat(self):
+            return 1
+
+        def get_version(self):
+            return "0.5.0"
+
+        def list_collections(self):
+            raise RuntimeError(SECRET)
+
+    with patch.object(chroma_admin, "get_chroma_client", return_value=StatsFail()):
+        unhealthy = chroma_admin.get_chroma_status()
+    assert unhealthy.status == "unhealthy"
+    assert unhealthy.error == chroma_admin.STATUS_UNHEALTHY
+
+    with patch.object(chroma_admin, "reset_chroma_client", side_effect=RuntimeError(SECRET)):
+        failed = chroma_admin.reconnect_chroma()
+    assert failed.status == "not_reachable"
+    assert failed.error == chroma_admin.STATUS_RESET_FAILED
+    assert SECRET not in (unhealthy.error or "") + (failed.error or "")
+
+
+def test_bulk_delete_per_document_error_is_a_fixed_text(sample_world):
+    class DeleteFails(FakeCollection):
+        def delete(self, *, ids=None, where=None):
+            raise RuntimeError(SECRET)
+
+    pub = sample_world["client"]._collections[settings.CHROMA_PUBLIC_COLLECTION]
+    broken = DeleteFails(pub.name, pub.metadata, pub._records)
+    client = FakeChromaClient({pub.name: broken})
+    doc_id = pub._records[0]["metadata"]["document_id"]
+    with patch.object(chroma_admin, "get_chroma_client", return_value=client):
+        res = chroma_admin.delete_chroma_documents(
+            [ChromaDocumentTarget(collection_name=pub.name, document_id=doc_id)]
+        )
+    errors = res.details.get("errors") or []
+    assert errors and all(e["error"] == chroma_admin.DELETE_FAILED for e in errors)
+    assert SECRET not in json.dumps(res.details)
