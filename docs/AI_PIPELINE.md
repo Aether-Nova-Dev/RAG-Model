@@ -42,8 +42,8 @@ Prompts, answers and keys are never logged.
 Any failed step marks the document `failed` with a readable reason and a Retry button; nothing
 half-processed becomes searchable. Diagram: [ARCHITECTURE.md](ARCHITECTURE.md) §4.
 
-1. **Upload checks** (`api/v1/documents.py`). PDF, DOCX, TXT, PNG, JPG up to 1 GB ([LARGE_UPLOADS.md](LARGE_UPLOADS.md)), batches of up to 10,
-   per-user storage quota and rate windows; double extensions and spoofed types (python-magic)
+1. **Upload checks** (`api/v1/documents.py`). PDF, DOCX, TXT, PNG, JPG up to 1 GB ([LARGE_UPLOADS.md](LARGE_UPLOADS.md)), batches of up to 1,000 (sent in a queue that waits out the
+   60-files-per-minute rate limit, AL-459), per-user storage quota and rate windows; double extensions and spoofed types (python-magic)
    rejected; SHA-256 blocks exact duplicates (per user for private, global for public). The file is
    **staged**, the row is `queued`.
 2. **Malware scan** (worker, `scanning`). ClamAV scans the staged file; infected files are moved to
