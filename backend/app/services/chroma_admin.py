@@ -49,6 +49,13 @@ _PRIVATE_NAME_RE = re.compile(r"^user_([0-9a-fA-F]{32})_private$")
 _PREVIEW_MAX_CHARS = 320
 _MISSING_DOC_ID = "__unknown__"
 _RESTRICTED_PRIVATE_REASON = "Restricted: private document belongs to another user"
+# Fixed texts for responses; the real exception goes to the backend log only (no raw error text in
+# API responses).
+STATUS_NOT_REACHABLE = "ChromaDB is not reachable. Check the chromadb container."
+STATUS_UNHEALTHY = "ChromaDB answered, but its statistics could not be read. Details are in the backend logs."
+STATUS_RESET_FAILED = "Could not reset the ChromaDB connection. Details are in the backend logs."
+DELETE_FAILED = "Could not delete these vectors. Details are in the backend logs."
+INTEGRITY_REPORT_UNREADABLE = "The integrity report could not be read. Details are in the backend logs."
 _ORIGINAL_UNAVAILABLE_REASON = "Original source file is not available on disk"
 _XML_ILLEGAL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _UNSAFE_FILENAME_CHARS_RE = re.compile(r'[\x00-\x1f\x7f/\\:*?"<>|]+')
@@ -254,8 +261,9 @@ def get_chroma_status() -> ChromaStatusResponse:
         client = get_chroma_client()
         heartbeat = client.heartbeat()
         latency_ms = round((time.perf_counter() - started) * 1000, 1)
-    except Exception as exc:
-        return _base_status("not_reachable", error=str(exc))
+    except Exception:
+        logger.warning("ChromaDB status probe failed", exc_info=True)
+        return _base_status("not_reachable", error=STATUS_NOT_REACHABLE)
 
     try:
         version = client.get_version()
@@ -307,8 +315,9 @@ def get_chroma_status() -> ChromaStatusResponse:
             unknown_collections=unknown_collections,
             checked_at=_now_iso(),
         )
-    except Exception as exc:
-        resp = _base_status("unhealthy", error=str(exc))
+    except Exception:
+        logger.exception("ChromaDB status statistics failed")
+        resp = _base_status("unhealthy", error=STATUS_UNHEALTHY)
         resp.latency_ms = latency_ms
         resp.heartbeat = heartbeat
         resp.version = str(version) if version is not None else None
@@ -319,8 +328,9 @@ def reconnect_chroma() -> ChromaStatusResponse:
     """Clear the cached ChromaDB HttpClient and re-probe connectivity."""
     try:
         reset_chroma_client()
-    except Exception as exc:
-        return _base_status("not_reachable", error=str(exc))
+    except Exception:
+        logger.exception("ChromaDB client reset failed")
+        return _base_status("not_reachable", error=STATUS_RESET_FAILED)
     return get_chroma_status()
 
 
@@ -819,12 +829,15 @@ def delete_chroma_documents(targets: list[ChromaDocumentTarget]) -> ChromaAction
                             "error": "No matching vectors found.",
                         }
                     )
-        except Exception as exc:
+        except Exception:
+            logger.exception(
+                "ChromaDB bulk delete failed for %s/%s", target.collection_name, target.document_id
+            )
             errors.append(
                 {
                     "collection_name": target.collection_name,
                     "document_id": target.document_id,
-                    "error": str(exc),
+                    "error": DELETE_FAILED,
                 }
             )
 
@@ -1321,7 +1334,7 @@ def get_latest_integrity_report() -> ChromaIntegrityReportResponse:
         return ChromaIntegrityReportResponse(
             available=False,
             source=str(path),
-            summary={"error": str(exc)},
+            summary={"error": INTEGRITY_REPORT_UNREADABLE},
         )
     issues = raw.get("issues") if isinstance(raw.get("issues"), list) else []
     critical = sum(
