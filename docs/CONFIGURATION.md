@@ -139,9 +139,9 @@ Never commit `.env`. Outside `ENV=development`, the backend refuses to start wit
 |---|---|---|
 | `UPLOAD_DIR` | `uploads` (`/data/uploads` in Docker) | File storage root |
 | `MAX_UPLOAD_BYTES` | 1 GB | Per file; every limit a large file passes is in [LARGE_UPLOADS.md](LARGE_UPLOADS.md) |
-| `UPLOAD_BATCH_MAX_FILES` | `10` | Per batch |
+| `UPLOAD_BATCH_MAX_FILES` | `1000` | Files per selection (a cap on one pre-check request); there is no limit on how many documents a user keeps (AL-459) |
 | `MAX_USER_STORAGE_BYTES` | 1 GB | Default per user; an admin can set one user's limit (`users.storage_limit_bytes`, 1 MB – 1 TB) |
-| `UPLOAD_RATE_MAX_FILES` / `UPLOAD_RATE_FILES_WINDOW_MINUTES` | `20` / `10` | |
+| `UPLOAD_RATE_MAX_FILES` / `UPLOAD_RATE_FILES_WINDOW_MINUTES` | `60` / `1` | Against floods. On 429 the upload list waits for `Retry-After` and continues, so big batches queue (AL-459) |
 | `UPLOAD_RATE_MAX_BYTES` / `UPLOAD_RATE_BYTES_WINDOW_MINUTES` | 2 GB / `60` | |
 | `CLAMAV_HOST` / `CLAMAV_PORT` / `CLAMAV_TIMEOUT_SECONDS` | `localhost` / `3310` / `600` | |
 | `CLAMAV_QUARANTINE_DIR` | `quarantine` (`/data/quarantine` in Docker) | |
