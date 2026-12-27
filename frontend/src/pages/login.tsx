@@ -5,6 +5,7 @@ import { LoginForm05 } from '../components/al-edrisy/login-05';
 import { getGoogleSignInErrorMessage, loginWithGoogle } from '../services/authService';
 import { isFirebaseConfigured } from '../services/config';
 import { getFirebaseAuth } from '../services/firebase';
+import { playSound } from '../services/sounds';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -38,6 +39,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await loginWithGoogle();
+      playSound('welcome');
       navigate(from, { replace: true });
     } catch (err) {
       setAuthError(getGoogleSignInErrorMessage(err));

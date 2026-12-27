@@ -4,14 +4,20 @@ import AuthLayout from './layouts/AuthLayout';
 import AppLayout from './layouts/AppLayout';
 import LoginPage from './pages/login';
 import DocumentsPage from './pages/documents';
-import DocumentViewerPage from './pages/document-viewer';
-import AuditLogPage from './pages/audit-log';
-import UserHealthPage from './pages/user-health';
-import ChromaDbAdminPage from './pages/chromadb-admin';
 import ChatPage from './pages/chat';
+import AllChatsPage from './pages/all-chats';
 import LandingPage from './pages/landing';
 import { GuestOnly, RequireAdmin, RequireAuth } from './routes/guards';
 import { ToastProvider, useToast } from './components/Toast';
+import { usePageSounds } from './hooks/usePageSounds';
+import { lazyPage } from './utils/lazyPage';
+
+// Opened less often, so they are downloaded only when needed. This keeps the first load small.
+const DocumentViewerPage = lazyPage(() => import('./pages/document-viewer'));
+const AuditLogPage = lazyPage(() => import('./pages/audit-log'));
+const UserHealthPage = lazyPage(() => import('./pages/user-health'));
+const ChromaDbAdminPage = lazyPage(() => import('./pages/chromadb-admin'));
+const SystemSettingsPage = lazyPage(() => import('./pages/system-settings'));
 
 // When the token expires mid-session, go back to login with a clear message.
 function SessionWatcher() {
@@ -60,6 +66,7 @@ export function AppRoutes() {
           <Route path="/documents" element={<DocumentsPage />} />
           <Route path="/documents/:documentId/view" element={<DocumentViewerPage />} />
           <Route path="/chat" element={<ChatPage />} />
+          <Route path="/chats" element={<AllChatsPage />} />
           <Route
             path="/admin/audit"
             element={
@@ -84,6 +91,14 @@ export function AppRoutes() {
               </RequireAdmin>
             }
           />
+          <Route
+            path="/admin/settings"
+            element={
+              <RequireAdmin>
+                <SystemSettingsPage />
+              </RequireAdmin>
+            }
+          />
         </Route>
 
         <Route path="*" element={<Navigate to="/chat" replace />} />
@@ -93,6 +108,7 @@ export function AppRoutes() {
 }
 
 export default function App() {
+  usePageSounds();
   return (
     <ToastProvider>
       <BrowserRouter>

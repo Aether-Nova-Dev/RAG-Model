@@ -1,4 +1,5 @@
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { useErrorSound } from '@/hooks/useErrorSound';
 import { cn } from '@/lib/utils';
 
 interface GlassErrorBannerProps {
@@ -14,6 +15,7 @@ export function GlassErrorBanner({
   retryLabel = 'Retry',
   className,
 }: GlassErrorBannerProps) {
+  useErrorSound(message);
   return (
     <div
       role="alert"

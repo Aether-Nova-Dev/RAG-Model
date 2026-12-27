@@ -3,7 +3,7 @@ import { Check, Copy } from 'lucide-react';
 
 export interface MarkdownProps {
   content: string;
-  renderCitation?: (marker: number) => ReactNode;
+  renderCitation?: (marker: number, claimText?: string) => ReactNode;
   className?: string;
 }
 
@@ -89,21 +89,51 @@ function isSafeHref(href: string): boolean {
   }
 }
 
+function normalizeCitationSpacing(text: string): string {
+  // Attach terminal punctuation cleanly to the preceding word instead of leaving
+  // orphaned periods after chips (e.g. "system [1] ." or "system [1]." -> "system.[1]").
+  return text
+    .replace(/\s*((?:\[\d+\]\s*)+)([.,;:!?؟])(?=\s|$)/g, '$2$1')
+    .replace(/\s+(\[\d+\])/g, '$1')
+    .replace(/(\[\d+\])\s+(\[\d+\])/g, '$1$2');
+}
+
+function extractClaimContext(fullText: string, tokenOffset: number): string {
+  const before = fullText.slice(0, tokenOffset);
+  // Take the current sentence/clause preceding this citation, cleaned of markdown & markers.
+  const sentences = before.split(/(?<=[.!?؟])\s+|\n+/);
+  const candidate = (sentences[sentences.length - 1] || before)
+    .replace(/\[\d+\]/g, '')
+    .replace(/[*_`#]/g, '')
+    .trim();
+  if (candidate.length >= 12) return candidate;
+  return fullText
+    .replace(/\[\d+\]/g, '')
+    .replace(/[*_`#]/g, '')
+    .trim();
+}
+
 function renderInline(
   text: string,
-  renderCitation?: (marker: number) => ReactNode,
+  renderCitation?: (marker: number, claimText?: string) => ReactNode,
+  claimContext?: string,
 ): ReactNode[] {
+  const normalized = renderCitation ? normalizeCitationSpacing(text) : text;
   const pattern = /(\[\d+\]|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
-  const tokens = text.split(pattern);
+  const tokens = normalized.split(pattern);
+  let cursor = 0;
 
   return tokens.map((tok, idx) => {
+    const startOffset = cursor;
+    cursor += tok.length;
     if (!tok) return null;
 
     const citeMatch = /^\[(\d+)\]$/.exec(tok);
     if (citeMatch) {
       const marker = Number(citeMatch[1]);
       if (renderCitation) {
-        const rendered = renderCitation(marker);
+        const claim = claimContext ?? extractClaimContext(normalized, startOffset);
+        const rendered = renderCitation(marker, claim);
         if (rendered !== null && rendered !== undefined) {
           return <Fragment key={idx}>{rendered}</Fragment>;
         }
@@ -133,13 +163,17 @@ function renderInline(
     if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
       return (
         <strong key={idx} style={{ fontWeight: 600, color: 'var(--ws-text)' }}>
-          {renderInline(tok.slice(2, -2), renderCitation)}
+          {renderInline(tok.slice(2, -2), renderCitation, claimContext ?? extractClaimContext(normalized, startOffset))}
         </strong>
       );
     }
 
     if (tok.startsWith('*') && tok.endsWith('*') && tok.length > 2) {
-      return <em key={idx}>{renderInline(tok.slice(1, -1), renderCitation)}</em>;
+      return (
+        <em key={idx}>
+          {renderInline(tok.slice(1, -1), renderCitation, claimContext ?? extractClaimContext(normalized, startOffset))}
+        </em>
+      );
     }
 
     const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(tok);
@@ -197,7 +231,7 @@ function tableCellStyle(header: boolean): CSSProperties {
 function renderTextBlocks(
   block: string,
   keyPrefix: string,
-  renderCitation?: (marker: number) => ReactNode,
+  renderCitation?: (marker: number, claimText?: string) => ReactNode,
 ): ReactNode[] {
   const lines = block.split('\n');
   const nodes: ReactNode[] = [];
@@ -207,6 +241,12 @@ function renderTextBlocks(
     const line = lines[i];
 
     if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+
+    // Drop redundant standalone lines that contain only citation markers (e.g. "[1] [2] [3]")
+    if (renderCitation && /^(?:\[\d+\]\s*)+$/.test(line.trim())) {
       i += 1;
       continue;
     }

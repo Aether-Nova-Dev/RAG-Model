@@ -1,6 +1,8 @@
 import { TriangleAlert } from 'lucide-react';
+import { useErrorSound } from '../hooks/useErrorSound';
 
 export default function Alert({ message }: { message: string }) {
+  useErrorSound(message);
   if (!message) return null;
   return (
     <div

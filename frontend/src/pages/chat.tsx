@@ -8,18 +8,28 @@ import {
 } from 'react';
 import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import {
-  ArrowRight,
   BookOpen,
+  MessageSquarePlus,
   Check,
   Copy,
+  FileCheck,
   FileText,
   Globe,
   Lock,
   PanelLeft,
   Plus,
   RotateCcw,
+  Snowflake,
 } from 'lucide-react';
 import { AICitation } from '../components/AICitation';
+import AetherMark from '../components/AetherMark';
+import AnswerSources from '../components/AnswerSources';
+import AnswerSteps from '../components/AnswerSteps';
+import ChatMenu from '../components/ChatMenu';
+import ChatWelcome from '../components/ChatWelcome';
+import SoundToggle from '../components/SoundToggle';
+import ThemeToggle from '../components/ThemeToggle';
+import { useChatOrganizer } from '../hooks/useChatOrganizer';
 import EvidenceInspector from '../components/EvidenceInspector';
 import { Markdown } from '../components/Markdown';
 import {
@@ -30,14 +40,19 @@ import {
 } from '../components/Message';
 import Modal from '../components/Modal';
 import PromptComposer, { type PromptComposerItem } from '../components/PromptComposer';
-import SourcesPanel from '../components/SourcesPanel';
+import SourcePreviewPanel from '../components/SourcePreviewPanel';
 import UploadPanel from '../components/UploadPanel';
+import ListenButton from '../components/ListenButton';
+import { useToast } from '../components/Toast';
+import { useReadAloud } from '../hooks/useReadAloud';
+import { useSpokenHighlight } from '../hooks/useSpokenHighlight';
 import LiveVoiceOverlay from '../components/voice/LiveVoiceOverlay';
 import type { LiveAskFn, LiveAskResult } from '../hooks/useLiveVoice';
 import type { WorkspaceContextValue } from '../layouts/AppLayout';
 import { ask, ChatError, getConversation } from '../services/chatService';
 import { getDocument, isViewableDocument, listDocuments } from '../services/documentService';
 import { session } from '../services/session';
+import { playSound } from '../services/sounds';
 import type { ChatAnswer, ChatSource, ConversationMessage, Document } from '../types';
 
 const QUESTION_MAX = 4000;
@@ -60,17 +75,6 @@ interface Turn {
   status?: string;
   createdAt: string;
   elapsedSeconds?: number;
-}
-
-const STATUS_LABELS: Record<string, string> = {
-  routing: 'Understanding your question…',
-  searching: 'Searching your documents…',
-  generating: 'Writing answer…',
-};
-
-function getStatusLabel(stage?: string): string {
-  if (!stage) return 'Searching your documents…';
-  return STATUS_LABELS[stage] ?? 'Thinking…';
 }
 
 function getSourceBadge(answer: ChatAnswer | null): { label: string; variant: 'documents' | 'general' } | null {
@@ -130,6 +134,7 @@ export default function ChatPage() {
 
   const [conversationId, setConversationId] = useState<string | null>(conversationParam);
   const [title, setTitle] = useState('New chat');
+  const { titles } = useChatOrganizer(user?.id);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [loadingThread, setLoadingThread] = useState(false);
 
@@ -142,15 +147,31 @@ export default function ChatPage() {
 
   const [inspectorSource, setInspectorSource] = useState<ChatSource | null>(null);
   const [fallbackInspectorDoc, setFallbackInspectorDoc] = useState<Document | null>(null);
-  const [sourcesOpen, setSourcesOpen] = useState(false);
-  const [sourcesModalTurn, setSourcesModalTurn] = useState<{
-    id: string;
-    question: string;
+  // Side panel that opens the cited file and highlights the passage.
+  const [preview, setPreview] = useState<{
     sources: ChatSource[];
+    marker: number | null;
+    claimText?: string | null;
   } | null>(null);
+  const [previewWidth, setPreviewWidth] = useState(0);
+  const openPreview = useCallback(
+    (sources: ChatSource[], marker: number | null = null, claimText: string | null = null) => {
+      if (sources.length) setPreview({ sources, marker: marker ?? sources[0].marker, claimText });
+    },
+    [],
+  );
+  const closePreview = useCallback(() => setPreview(null), []);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [scopeWarning, setScopeWarning] = useState<string | null>(null);
   const [liveOpen, setLiveOpen] = useState(false);
+
+  const toast = useToast();
+  const reader = useReadAloud(() => toast.error('Could not read the answer', 'The voice is not available right now. Please try again later.'));
+  useSpokenHighlight(reader.readingId && `[data-answer="${reader.readingId}"] .answer__body`, reader.sentence);
+
+  // Reading stops when another chat is opened or live voice starts, so two voices never mix.
+  const stopReading = reader.stop;
+  useEffect(() => stopReading(), [conversationParam, newParam, liveOpen, stopReading]);
 
   const abortRef = useRef<AbortController | null>(null);
   const isStreamingRef = useRef(false);
@@ -208,6 +229,7 @@ export default function ChatPage() {
       setConversationId(null);
       setTitle('New chat');
       setTurns([]);
+      setPreview(null);
       return;
     }
     if (!conversationParam) {
@@ -215,12 +237,15 @@ export default function ChatPage() {
       setConversationId(null);
       setTitle('New chat');
       setTurns([]);
+      setPreview(null);
       return;
     }
     if (conversationParam === conversationIdRef.current && turnsLengthRef.current > 0) {
       setLoadingThread(false);
       return;
     }
+    // Another chat was opened: its sources are different, so close the old file.
+    setPreview(null);
     let cancelled = false;
     setLoadingThread(true);
     getConversation(conversationParam)
@@ -288,12 +313,15 @@ export default function ChatPage() {
       );
       if (!includePrivate && !includePublic && !hasDocMention) {
         setScopeWarning(SCOPE_WARNING);
+        playSound('error');
         return false;
       }
       if (isStreamingRef.current) return false;
       setScopeWarning(null);
 
       isStreamingRef.current = true;
+      stopReading();
+      if (!live) playSound('send');
       const turnId = crypto.randomUUID();
       const startedAt = Date.now();
       setInput('');
@@ -341,6 +369,7 @@ export default function ChatPage() {
           },
         );
         const elapsedSeconds = Math.max(0.1, (Date.now() - startedAt) / 1000);
+        if (!live) playSound('reply');
         setTurns((prev) =>
           prev.map((t) =>
             t.id === turnId
@@ -362,6 +391,7 @@ export default function ChatPage() {
             : err instanceof DOMException && err.name === 'AbortError'
               ? 'Generation stopped.'
               : 'Could not get an answer right now.';
+        if (!live && !controller.signal.aborted) playSound('error');
         setTurns((prev) =>
           prev.map((t) => (t.id === turnId ? { ...t, error: message, pending: false } : t)),
         );
@@ -376,7 +406,7 @@ export default function ChatPage() {
       }
       return true;
     },
-    [conversationId, includePrivate, includePublic, indexedDocs, navigate, outlet],
+    [conversationId, includePrivate, includePublic, indexedDocs, navigate, outlet, stopReading],
   );
 
   // Live voice asks through the same pipeline, so its turns land in this conversation.
@@ -408,34 +438,73 @@ export default function ChatPage() {
   }
 
   const isStreaming = turns.some((t) => t.pending);
+  const openChat = conversationId ? outlet?.conversations?.find((c) => c.id === conversationId) : undefined;
 
   return (
-    <div className="ws-chat">
+    <div className="ws-chat" style={previewWidth ? { paddingRight: previewWidth } : undefined}>
       {/* Top Bar */}
       <header className="ws-topbar">
         <div className="ws-topbar__left">
           <button
             type="button"
-            className="ws-icon-btn ws-mobile-only"
-            aria-label="Open sidebar"
-            onClick={() => outlet?.openMobileSidebar()}
+            className={outlet?.sidebarCollapsed ? 'ws-icon-btn' : 'ws-icon-btn ws-mobile-only'}
+            data-sidebar-toggle
+            aria-label="Show sidebar"
+            title="Show sidebar"
+            onClick={() => outlet?.toggleSidebar()}
           >
             <PanelLeft size={16} />
           </button>
-          <span className="ws-topbar__title">{title}</span>
+          <span className="ws-topbar__title">{(conversationId && titles[conversationId]) || title}</span>
+          {openChat && (
+            <ChatMenu
+              key={openChat.id}
+              inTitle
+              chat={openChat}
+              userId={user?.id}
+              onDelete={(id) => outlet?.requestDeleteConversation?.(id)}
+            />
+          )}
         </div>
         <div className="ws-topbar__actions">
+          {outlet?.toggleSnow && (
+            <button
+              type="button"
+              className={outlet.snowOn ? 'ws-icon-btn ws-snow-toggle is-on' : 'ws-icon-btn ws-snow-toggle'}
+              aria-pressed={Boolean(outlet.snowOn)}
+              aria-label={outlet.snowOn ? 'Turn snow off' : 'Turn snow on'}
+              title={
+                outlet.snowOn
+                  ? 'Turn snow off. Tip: hold the mouse on an empty spot, then drag and let go to throw a snowball'
+                  : 'Turn snow on'
+              }
+              onClick={outlet.toggleSnow}
+            >
+              <Snowflake size={16} />
+            </button>
+          )}
           {latestSources.length > 0 && (
             <button
               type="button"
-              className="ws-pill-btn"
-              onClick={() => {
-                setSourcesModalTurn(null);
-                setSourcesOpen((v) => !v);
-              }}
+              className="ws-pill-btn ws-topbar__sources"
+              aria-pressed={Boolean(preview)}
+              onClick={() => (preview ? closePreview() : openPreview(latestSources))}
             >
               <BookOpen size={14} />
               <span>Sources ({latestSources.length})</span>
+            </button>
+          )}
+          <SoundToggle />
+          <ThemeToggle />
+          {conversationId && (
+            <button
+              type="button"
+              className="ws-icon-btn ws-topbar__new"
+              aria-label="New chat"
+              title="New chat"
+              onClick={() => navigate(`/chat?new=${Date.now()}`)}
+            >
+              <MessageSquarePlus size={17} />
             </button>
           )}
         </div>
@@ -449,33 +518,21 @@ export default function ChatPage() {
               <div className="ws-empty__sub">Loading conversation...</div>
             </div>
           ) : turns.length === 0 ? (
-            <div className="ws-empty">
-              <h1 className="ws-empty__title">Ask your knowledge base</h1>
-              <p className="ws-empty__sub">
-                {indexedDocs.length > 0
-                  ? `${indexedDocs.length} indexed document${indexedDocs.length === 1 ? '' : 's'} ready for grounded Q&A with inline citations.`
-                  : 'Upload a PDF, DOCX, TXT, or image to start asking grounded questions.'}
-              </p>
-              {indexedDocs.length > 0 && (
-                <div className="ws-pills" style={{ justifyContent: 'center', marginTop: 8 }}>
-                  {indexedDocs.slice(0, 3).map((doc) => (
-                    <button
-                      key={doc.id}
-                      type="button"
-                      className="ws-pill-btn"
-                      onClick={() => void sendQuestion(`Summarize the key points in ${doc.filename}`)}
-                    >
-                      <span>Summarize {doc.filename}</span>
-                      <ArrowRight size={13} />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <ChatWelcome
+              key={newParam ?? 'new'}
+              user={user}
+              documents={indexedDocs.map((d) => d.filename)}
+              onAsk={(question) => void sendQuestion(question)}
+            />
           ) : (
             turns.map((turn, idx) => {
               const ans = turn.answer;
               const isLast = idx === turns.length - 1;
+              const badge = turn.pending ? null : getSourceBadge(ans);
+              const totalMs = ans?.timings_ms?.total;
+              const seconds = turn.pending
+                ? null
+                : turn.elapsedSeconds || (typeof totalMs === 'number' ? totalMs / 1000 : null);
 
               return (
                 <Fragment key={turn.id}>
@@ -494,124 +551,99 @@ export default function ChatPage() {
                     </span>
                   </Message>
 
-                  {/* Assistant Card */}
+                  {/* Answer */}
                   <Message from="assistant">
-                    <div className="ws-card">
-                      <div className="ws-card__head">
-                        <div className="ws-card__identity">
-                          <span>Aether Link</span>
-                          <span className="ws-card__model">· Grounded RAG</span>
-                          {!turn.pending && (() => {
-                            const badge = getSourceBadge(ans);
-                            return badge ? (
-                              <span className={`ws-source-badge ws-source-badge--${badge.variant}`}>
-                                {badge.label}
+                    <div className="answer" data-answer={turn.id}>
+                      <span className={`answer__mark${turn.pending ? ' is-working' : ''}`}>
+                        <AetherMark size={28} />
+                      </span>
+                      <div className="answer__main">
+                        <div className="answer__head">
+                          <strong>Aether Link</strong>
+                          {badge && (
+                            <span className={`ws-source-badge ws-source-badge--${badge.variant}`}>
+                              <span className="ws-source-badge__icon" aria-hidden="true">
+                                {badge.variant === 'documents' ? <FileCheck size={13} /> : <Globe size={13} />}
                               </span>
-                            ) : null;
-                          })()}
+                              {badge.label}
+                            </span>
+                          )}
+                          {seconds !== null && <span className="answer__time">{seconds.toFixed(1)}s</span>}
                         </div>
-                        <div className="ws-card__meta">
-                          {turn.pending
-                            ? 'Thinking...'
-                            : turn.elapsedSeconds
-                              ? `${turn.elapsedSeconds.toFixed(1)}s`
-                              : typeof ans?.timings_ms?.total === 'number'
-                                ? `${(ans.timings_ms.total / 1000).toFixed(1)}s`
-                                : ans?.sources?.length
-                                  ? `${ans.sources.length} source${ans.sources.length === 1 ? '' : 's'}`
-                                  : ''}
-                        </div>
-                      </div>
 
-                      <MessageContent className="ws-card__body">
-                        {turn.error ? (
-                          <span style={{ color: 'var(--ws-red)' }}>{turn.error}</span>
-                        ) : turn.text ? (
-                          <Markdown
-                            content={turn.text}
-                            renderCitation={(marker) => {
-                              const source = (ans?.sources ?? []).find((s) => s.marker === marker);
-                              if (!source) return null;
-                              return <AICitation source={source} onSelect={setInspectorSource} />;
-                            }}
+                        <MessageContent className="answer__body">
+                          {turn.error ? (
+                            <span className="answer__error">{turn.error}</span>
+                          ) : turn.text ? (
+                            <Markdown
+                              content={turn.text}
+                              renderCitation={(marker, claimText) => {
+                                const source = (ans?.sources ?? []).find((s) => s.marker === marker);
+                                if (!source || !ans) return null;
+                                const isActive = Boolean(
+                                  preview && preview.sources === ans.sources && preview.marker === source.marker,
+                                );
+                                return (
+                                  <AICitation
+                                    source={source}
+                                    active={isActive}
+                                    onSelect={(selected) =>
+                                      openPreview(ans.sources, selected.marker, claimText ?? null)
+                                    }
+                                  />
+                                );
+                              }}
+                            />
+                          ) : (
+                            <AnswerSteps stage={turn.status} />
+                          )}
+                        </MessageContent>
+
+                        {ans?.comparison && (
+                          <p className="answer__note">
+                            <strong>Comparison:</strong> {`${ans.comparison.documents?.length ?? 0} documents compared`}
+                          </p>
+                        )}
+
+                        {!turn.pending && ans && (
+                          <AnswerSources
+                            sources={ans.sources}
+                            defaultOpen={isLast}
+                            activeMarker={preview && preview.sources === ans.sources ? preview.marker : null}
+                            onOpen={(source) => openPreview(ans.sources, source.marker, null)}
                           />
-                        ) : (
-                          <span style={{ color: 'var(--ws-muted)' }}>{getStatusLabel(turn.status)}</span>
                         )}
-                      </MessageContent>
 
-                      {ans?.comparison && (
-                        <div className="ws-card__comparison" style={{ marginTop: 12, fontSize: '0.875rem', color: 'var(--ws-muted)' }}>
-                          <strong>Comparison:</strong> {`${ans.comparison.documents?.length ?? 0} documents compared`}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Action Row */}
-                    {!turn.pending && (turn.text || turn.error) && (
-                      <MessageActions>
-                        {turn.text && (
-                          <button
-                            type="button"
-                            className="ws-icon-btn"
-                            title="Copy answer"
-                            onClick={() => handleCopy(turn.id, turn.text)}
-                          >
-                            {copiedId === turn.id ? <Check size={14} /> : <Copy size={14} />}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="ws-icon-btn"
-                          title="Retry question"
-                          onClick={() => void sendQuestion(turn.question)}
-                        >
-                          <RotateCcw size={14} />
-                        </button>
-                        {ans && ans.sources.length > 0 && (
-                          <button
-                            type="button"
-                            className="ws-icon-btn"
-                            title="Inspect sources"
-                            onClick={() => {
-                              setSourcesModalTurn({ id: turn.id, question: turn.question, sources: ans.sources });
-                              setSourcesOpen(true);
-                            }}
-                          >
-                            <BookOpen size={14} />
-                          </button>
-                        )}
-                      </MessageActions>
-                    )}
-
-                    {/* Follow-up Suggestion Pills */}
-                    {isLast && !turn.pending && ans && (
-                      <div className="ws-pills" style={{ marginTop: 10 }}>
-                        {ans.sources.length > 0 && (
-                          <button
-                            type="button"
-                            className="ws-pill-btn"
-                            onClick={() => {
-                              setSourcesModalTurn({ id: turn.id, question: turn.question, sources: ans.sources });
-                              setSourcesOpen(true);
-                            }}
-                          >
-                            <span>Show sources</span>
-                            <ArrowRight size={13} />
-                          </button>
-                        )}
-                        {indexedDocs.length >= 2 && (
-                          <button
-                            type="button"
-                            className="ws-pill-btn"
-                            onClick={() => void sendQuestion(`Compare how ${indexedDocs[0].filename} and ${indexedDocs[1].filename} cover this.`)}
-                          >
-                            <span>Compare documents</span>
-                            <ArrowRight size={13} />
-                          </button>
+                        {!turn.pending && (turn.text || turn.error) && (
+                          <MessageActions>
+                            {turn.text && !turn.error && !liveOpen && (
+                              <ListenButton
+                                state={reader.readingId !== turn.id ? 'idle' : reader.preparing ? 'preparing' : 'reading'}
+                                onPress={() => reader.toggle(turn.id, turn.text)}
+                              />
+                            )}
+                            {turn.text && (
+                              <button
+                                type="button"
+                                className="ws-icon-btn"
+                                title="Copy answer"
+                                onClick={() => handleCopy(turn.id, turn.text)}
+                              >
+                                {copiedId === turn.id ? <Check size={14} /> : <Copy size={14} />}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="ws-icon-btn"
+                              title="Retry question"
+                              onClick={() => void sendQuestion(turn.question)}
+                            >
+                              <RotateCcw size={14} />
+                            </button>
+                          </MessageActions>
                         )}
                       </div>
-                    )}
+                    </div>
                   </Message>
                 </Fragment>
               );
@@ -622,7 +654,8 @@ export default function ChatPage() {
       </div>
 
       {/* Bottom Composer */}
-      <div className="ws-composer-wrap">
+      <div className="ws-composer-wrap" data-snow={outlet?.snowOn ? 'on' : undefined}>
+        <LiveVoiceOverlay open={liveOpen} onClose={() => setLiveOpen(false)} ask={askLive} />
         <PromptComposer
           value={input}
           onValueChange={(val) => {
@@ -642,6 +675,8 @@ export default function ChatPage() {
           liveEnabled
           liveActive={liveOpen}
           onLiveStart={() => setLiveOpen(true)}
+          onDictationStart={stopReading}
+          openedKey={`${conversationParam ?? ''}|${newParam ?? ''}`}
           placeholder="Ask anything about your documents"
           header={
             <div className="ws-composer__chips">
@@ -676,7 +711,7 @@ export default function ChatPage() {
               >
                 <Plus size={16} />
               </button>
-              <span>
+              <span className="ws-composer__scope">
                 {includePrivate && includePublic
                   ? 'Private + Public'
                   : includePrivate
@@ -688,31 +723,26 @@ export default function ChatPage() {
             </>
           }
         />
-        <div className="ws-disclaimer">
+        <div className="ws-disclaimer" data-snow-clear>
           Aether Link answers from your indexed documents. Check citations before you ship.
         </div>
       </div>
 
-      {/* Sources Drawer */}
-      <Modal
-        open={sourcesOpen}
-        onClose={() => {
-          setSourcesOpen(false);
-          setSourcesModalTurn(null);
+      <SourcePreviewPanel
+        open={Boolean(preview)}
+        sources={preview?.sources ?? []}
+        activeMarker={preview?.marker ?? null}
+        claimText={preview?.claimText ?? null}
+        onSelect={(marker) => setPreview((p) => (p ? { ...p, marker, claimText: null } : p))}
+        onClose={closePreview}
+        onLayoutWidth={setPreviewWidth}
+        onOpenFullViewer={(src) => {
+          const pageQuery = src.page != null && src.page >= 1 ? `?page=${src.page}` : '';
+          navigate(`/documents/${encodeURIComponent(src.document_id)}/view${pageQuery}`, {
+            state: { returnTo: `${location.pathname}${location.search}` },
+          });
         }}
-        title="Cited Sources"
-        size="lg"
-      >
-        <SourcesPanel
-          embedded
-          turnId={sourcesModalTurn?.id ?? latestSourcesTurn?.id ?? null}
-          question={sourcesModalTurn?.question ?? latestSourcesTurn?.question ?? null}
-          sources={sourcesModalTurn?.sources ?? latestSources}
-          insufficient={false}
-          pending={false}
-          highlightedMarker={inspectorSource?.marker ?? null}
-        />
-      </Modal>
+      />
 
       {inspectorSource && (
         <EvidenceInspector
@@ -720,16 +750,14 @@ export default function ChatPage() {
           onClose={() => setInspectorSource(null)}
           canOpenViewer={canOpenInspectorDoc}
           onOpenViewer={(src) => {
-            const pageQuery = src.page != null && src.page >= 1 ? `?page=${src.page}` : '';
+            // Open the file next to the chat with the cited part highlighted.
+            const turnSources =
+              turns.find((t) => t.answer?.sources?.some((s) => s === src))?.answer?.sources ?? [src];
             setInspectorSource(null);
-            navigate(`/documents/${encodeURIComponent(src.document_id)}/view${pageQuery}`, {
-              state: { returnTo: `${location.pathname}${location.search}` },
-            });
+            openPreview(turnSources, src.marker);
           }}
         />
       )}
-
-      <LiveVoiceOverlay open={liveOpen} onClose={() => setLiveOpen(false)} ask={askLive} />
 
       {/* Quick Upload Modal from Chat Composer */}
       <Modal open={uploadOpen} onClose={() => setUploadOpen(false)} title="Upload Document">

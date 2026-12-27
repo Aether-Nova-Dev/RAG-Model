@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../App';
@@ -138,8 +138,8 @@ describe('redesigned chat workspace', () => {
 
     expect(await screen.findByText(/Leave is 20 days per year/)).toBeInTheDocument();
 
-    // Open EvidenceInspector via citation chip
-    await userEvent.click(screen.getByRole('button', { name: '1' }));
+    // Open unified SourcePreviewPanel via inline citation chip
+    await userEvent.click(screen.getByRole('button', { name: /view citation 1/i }));
     expect(await screen.findByText(/Full-time staff receive/)).toBeInTheDocument();
   });
 
@@ -231,6 +231,12 @@ describe('redesigned chat workspace', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Saved Thread' }));
     expect(await screen.findByText('Saved question')).toBeInTheDocument();
     expect(screen.getByText('Saved answer')).toBeInTheDocument();
+
+    // The open chat has its own menu beside its name at the top.
+    const topBar = within(document.querySelector<HTMLElement>('.ws-topbar')!);
+    await userEvent.click(topBar.getByRole('button', { name: 'Options for Saved Thread' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /delete/i }));
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('Saved Thread');
   });
 
   it('shows Open document (p. 2) for owned PDF citations and keeps non-owner public citations passage-only', async () => {
@@ -282,16 +288,76 @@ describe('redesigned chat workspace', () => {
     await userEvent.type(screen.getByPlaceholderText(/ask anything/i), 'Check policies{enter}');
     expect(await screen.findByText(/Owned detail/)).toBeInTheDocument();
 
-    // Non-owner public citation [2]: passage-only, no Open document button
-    await userEvent.click(screen.getByRole('button', { name: '2' }));
-    expect(screen.getByRole('dialog', { name: /sharedpolicy\.pdf/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /open document/i })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /close evidence/i }));
+    // Non-owner public citation [2]: opens unified SourcePreviewPanel (passage-only, no full viewer button)
+    await userEvent.click(screen.getByRole('button', { name: /view citation 2/i }));
+    expect(await screen.findByTestId('source-preview')).toBeInTheDocument();
+    expect(await screen.findByText(/Public passage text\./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /open in full viewer/i })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /close source/i }));
 
-    // Owner PDF citation [1]: shows Open document (p. 2)
-    await userEvent.click(screen.getByRole('button', { name: '1' }));
-    expect(screen.getByRole('dialog', { name: /handbook\.pdf/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /open document \(p\. 2\)/i })).toBeInTheDocument();
+    // Owner PDF citation [1]: opens SourcePreviewPanel with citation 1 active
+    await userEvent.click(screen.getByRole('button', { name: /view citation 1/i }));
+    expect(await screen.findByTestId('source-preview')).toBeInTheDocument();
+    expect(await screen.findByText(/Owned passage text\./)).toBeInTheDocument();
+  });
+
+  it('closes the source panel when another chat or a new chat is opened', async () => {
+    const chats = [
+      { id: 'conv-a', title: 'Leave chat' },
+      { id: 'conv-b', title: 'Travel chat' },
+    ].map((c) => ({ ...c, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', message_count: 2 }));
+    const flags = {
+      insufficient: false,
+      uncertain: false,
+      injection_detected: false,
+      uncertain_reason: null,
+      comparison: null,
+      created_at: '2026-01-01T00:00:00Z',
+    };
+    vi.mocked(chatService.listConversations).mockResolvedValue(chats);
+    vi.mocked(docService.getDocument).mockResolvedValue({ ...indexedDoc, is_owner: false });
+    vi.mocked(chatService.getConversation).mockImplementation(async (id) => ({
+      ...chats.find((c) => c.id === id)!,
+      messages: [
+        { ...flags, id: `${id}-q`, conversation_id: id, role: 'user', content: 'Question?', sources: [] },
+        {
+          ...flags,
+          id: `${id}-a`,
+          conversation_id: id,
+          role: 'assistant',
+          content: `Answer in ${id} [1].`,
+          sources: [
+            {
+              marker: 1,
+              document_id: 'd1',
+              document_name: 'Handbook.pdf',
+              page: 2,
+              section: null,
+              source_type: 'text',
+              text: 'Full-time staff receive 20 days of paid leave.',
+              score: 0.91,
+              highlight: null,
+            },
+          ],
+        },
+      ],
+    }));
+
+    renderAt('/chat?c=conv-a');
+    expect(await screen.findByText(/Answer in conv-a/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Sources (1)' }));
+    expect(await screen.findByTestId('source-preview')).toBeInTheDocument();
+
+    // Open another chat from the sidebar.
+    await userEvent.click(screen.getByText('Travel chat'));
+    expect(await screen.findByText(/Answer in conv-b/)).toBeInTheDocument();
+    expect(screen.queryByTestId('source-preview')).not.toBeInTheDocument();
+
+    // Start a new chat with the keyboard shortcut.
+    await userEvent.click(screen.getByRole('button', { name: 'Sources (1)' }));
+    expect(await screen.findByTestId('source-preview')).toBeInTheDocument();
+    await userEvent.keyboard('{Control>}{Shift>}o{/Shift}{/Control}');
+    await waitFor(() => expect(screen.queryByTestId('source-preview')).not.toBeInTheDocument());
   });
 
   it('shows live SSE status labels while waiting for the first token', async () => {

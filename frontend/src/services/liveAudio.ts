@@ -485,6 +485,8 @@ export interface SpeechPlayerOptions {
   onLevel?: (level: number) => void;
   /** Server TTS failed; switched to the browser voice. */
   onFallback?: () => void;
+  /** Play straight to the speakers: for reading aloud, when no microphone is open. */
+  direct?: boolean;
 }
 
 interface QueueItem {
@@ -592,7 +594,7 @@ export class SpeechPlayer {
     const ctx = this.ctx;
     const analyser = this.analyser;
     if (!ctx || !analyser) return;
-    this.loopback = await createEchoCancelledOutput(ctx);
+    this.loopback = this.opts.direct ? null : await createEchoCancelledOutput(ctx);
     if (this.ctx !== ctx) {
       this.loopback?.close(); // disposed while connecting
       this.loopback = null;

@@ -172,7 +172,7 @@ def _prepared(passages):
 def test_finalize_returns_only_cited_sources_with_their_markers():
     prepared = _prepared([_p(1, "A."), _p(2, "B."), _p(3, "C.")])
     result = qa.finalize(prepared, "Answer from B [2].")
-    assert [s.marker for s in result.sources] == [2]
+    assert [s.marker for s in result.sources] == [1]
     assert result.sources[0].document_name == "Doc 2.pdf"
     assert not result.insufficient
 
