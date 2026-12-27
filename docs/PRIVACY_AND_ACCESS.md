@@ -16,7 +16,7 @@ server. The full picture is below, checked against the code and the live Postgre
 | Server operator (database superuser, shell access to the host) | Yes, everything: files on disk, chunk text, vectors | Yes |
 
 Private documents are therefore **private from other users**, not from the people who run the
-service. Users should be told this in plain words (see "What to tell users" below).
+service. This is a deliberate decision (see "Decision" below). Users should be told this in plain words (see "What to tell users" below).
 
 ## What a user can see
 
@@ -99,11 +99,10 @@ Suggested wording for the UI and the presentation:
 | Original file restriction in the admin console | `services/chroma_admin.py` → `_resolve_original_file_status` |
 | Owner-only download for users | `api/v1/documents.py` (`download`), audit event `download_blocked` |
 
-## Open decision
+## Decision (27 Dec 2026)
 
-Whether admins should keep reading private chunk text is a product decision, not a bug. If the team
-decides they should not, the change is small: redact `document` text for `user_*_private`
-collections whose owner is not the requesting admin, and keep counts, sizes and integrity data. The
-collection detail response already has a `text_redacted` flag that the admin UI honours (always
-`false` today); the document detail and export would need the same treatment. Until then, this page and
-the user-facing wording above describe the system honestly.
+Admins keep full access to chunk text, private documents included. This is by design: the ChromaDB
+console exists so administrators can inspect, repair and export the whole vector store. It is not a
+bug and is not planned to change. What stays restricted: other users' private **original files**
+(403 in the console, 404 on download) and other users' **conversations** (owner-only RLS). Any future
+change to admin visibility must update this page.
