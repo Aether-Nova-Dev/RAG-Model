@@ -621,8 +621,10 @@ async def check_upload_batch(
 ) -> UploadCheckResponse:
     """Check a planned batch before any file is sent (FR-087 / AL-357).
 
-    The whole batch is refused when it has too many files (400), does not fit into the
-    storage left (413) or into the current upload rate windows (429 with Retry-After).
+    The whole batch is refused when it has too many files for one request (400) or does not
+    fit into the storage left (413). It is never refused for the upload rate limit: the upload
+    list sends the files one by one and waits on 429 + Retry-After, so a big batch queues
+    (AL-459); `uploads_left` only tells the client how much room the current window has.
     Files with a bad name, type or size are reported one by one, so the others can still be
     uploaded. Only names and sizes are checked here: every upload is checked again in full.
     Nothing is counted, and an empty list just returns the limits and what is left.
@@ -654,7 +656,6 @@ async def check_upload_batch(
         raise upload_limits.storage_refusal(needed, used, limit, files=len(accepted))
 
     room = await upload_limits.rate_room(current_user.id)
-    upload_limits.check_batch_rate(room, len(accepted), needed)
 
     return UploadCheckResponse(
         max_files_per_batch=max_files,
