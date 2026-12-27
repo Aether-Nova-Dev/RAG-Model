@@ -47,12 +47,14 @@ Defined in `src/App.tsx`; guards in `src/routes/guards.tsx`.
 | --- | --- | --- |
 | `/` | `pages/landing.tsx`: about the project, guest questions over showcase documents | Everyone |
 | `/login` | `pages/login.tsx`: Google sign-in | Signed-out users only (`GuestOnly`) |
-| `/chat` | `pages/chat.tsx`: ask your documents, conversations, @mention a document, upload from the chat (`UploadPanel`), voice input | Signed in (`RequireAuth`) |
+| `/chat` | `pages/chat.tsx`: ask your documents, conversations, @mention a document, upload from the chat (`UploadPanel`), Dictate, Live voice (`LiveVoiceBar` in `components/voice/LiveVoiceOverlay.tsx`), Listen on each answer | Signed in (`RequireAuth`) |
+| `/chats` | `pages/all-chats.tsx`: every conversation, pin and organise | Signed in |
 | `/documents` | `pages/documents.tsx`: upload, live search, collections, retry, publish, delete | Signed in |
 | `/documents/:documentId/view` | `pages/document-viewer.tsx`: safe preview (PDF, image, text) | Signed in |
 | `/admin/users` | `pages/user-health.tsx`: per-user health, storage limit, wipe, un-quarantine, OCR outcomes | Admins (`RequireAdmin`) |
 | `/admin/audit` | `pages/audit-log.tsx`: audit log | Admins |
-| `/admin/chromadb` | `pages/chromadb-admin.tsx`: vector store status, collections, integrity | Admins |
+| `/admin/chromadb` | `pages/chromadb-admin.tsx`: vector store status, collections, documents and chunk text (private included), export, integrity | Admins |
+| `/admin/settings` | `pages/system-settings.tsx`: search mode and thresholds | Admins |
 
 `/signup` and `/verify-email` redirect to `/login`; any other path redirects to `/chat`. When the session expires,
 `SessionWatcher` in `App.tsx` shows a toast and returns to `/login`.
@@ -71,9 +73,9 @@ token from `services/session.ts`; a 401 triggers one silent refresh (`POST /auth
 | `documentService` | Documents, viewer, chat | `GET/POST /documents`, `POST /documents/upload-check`, `GET/PUT/DELETE /documents/{id}`, `POST /documents/{id}/retry`, `POST /documents/{id}/publish`, `GET /documents/{id}/content`, `GET /documents/{id}/download` |
 | `collectionService` | Documents | `GET/POST /collections`, `PUT/DELETE /collections/{id}`, `PUT /documents/{id}` (`collection_id`) |
 | `searchService` | Documents (live search) | `POST /retrieval/live` |
-| `speechService` | Chat composer (microphone) | `POST /speech/transcribe` |
+| `speechService` | Dictate, Live voice, Listen | `POST /speech/transcribe`, `POST /speech/synthesize` |
 | `publicService` | Landing page | `GET /public/documents`, `GET /public/limits`, `POST /public/ask` |
-| `adminService` | Admin pages | `GET /admin/audit-log`, `GET /admin/users`, `GET /admin/users/health`, `POST /admin/users/{id}/wipe`, `POST /admin/users/{id}/unquarantine`, `PUT /admin/users/{id}/storage-limit`, `PATCH /admin/documents/{id}/showcase`, `/admin/chromadb/*` (status, reconnect, collections, integrity, documents, bulk delete and download) |
+| `adminService` | Admin pages | `GET /admin/audit-log`, `GET /admin/users`, `GET /admin/users/health`, `POST /admin/users/{id}/wipe`, `POST /admin/users/{id}/unquarantine`, `PUT /admin/users/{id}/storage-limit`, `PATCH /admin/documents/{id}/showcase`, `/admin/chromadb/*` (status, reconnect, collections, integrity, documents, bulk delete and download), `GET`/`PUT /admin/settings/search`, `POST /admin/settings/search/reset` |
 
 The full endpoint list is in [docs/API_REFERENCE.md](../docs/API_REFERENCE.md); the chat stream format is in
 [docs/API_CHAT.md](../docs/API_CHAT.md).
@@ -90,8 +92,8 @@ The full endpoint list is in [docs/API_REFERENCE.md](../docs/API_REFERENCE.md); 
 | `src/components/ui/` | Radix-based primitives (dialog, drawer, switch, progress, toast, file drop…) |
 | `src/components/glass/` | Glass-style toolbar, search input, filter pills, empty and error states |
 | `src/components/al-edrisy/` | Third-party UI blocks (tables, skeletons, charts, menus, theme selector) |
-| `src/hooks/` | `useSession`, `useUploadQueue` (uploads that survive page changes), `useLiveSearch`, `useVoiceRecorder`, `useTheme`, `useMediaQuery`, `useFocusTrap`, `use-toast` |
-| `src/services/` | Everything that talks to the backend or Firebase (table above), plus `session`, `theme`, `config`, `mockData` |
+| `src/hooks/` | `useSession`, `useUploadQueue` (uploads that survive page changes, wait on 429), `useLiveSearch`, `useVoiceRecorder` (Dictate), `useLiveVoice` (Live voice loop), `useReadAloud` (Listen), `useVoiceSounds`, `usePageSounds`, `useTheme`, `useMediaQuery`, `useFocusTrap`, `use-toast` |
+| `src/services/` | Everything that talks to the backend or Firebase (table above), plus `liveAudio` (voice activity detection, sentence splitting, playback), `liveVoiceErrors`, `sounds`, `session`, `theme`, `config`, `mockData` |
 | `src/types/` | Shared TypeScript types mirroring `backend/app/schemas/` (`chat`, `document`, `search`, `ocr`, `index`) |
 | `src/utils/` | Formatting, upload stage labels and upload error messages |
 | `src/styles/` | CSS by area: `app`, `workspace`, `components`, `sources`, `landing`, `auth`, `admin-pages`, `animations` |
@@ -99,20 +101,24 @@ The full endpoint list is in [docs/API_REFERENCE.md](../docs/API_REFERENCE.md); 
 
 ## Key flows
 
-- **Upload:** `useUploadQueue` calls `uploadCheck` for the whole batch, then `uploadDocument` per file, and polls
+- **Upload:** `useUploadQueue` calls `uploadCheck` for the whole batch (up to 1,000 files), then `uploadDocument` per file;
+  on 429 it waits for `Retry-After` and shows "Upload limit reached: continuing in N s" (AL-459). It polls
   each document's status (`pending` / `queued → scanning → processing → indexed`, or `failed` / `rejected`). The upload tray
   stays visible on every page.
 - **Ask:** `chatService.ask` streams `status`, `token`, `done` and `error` events. The chat shows the status line
   while the backend routes and searches, then the answer with `[n]` citation chips, a sources panel and the
   evidence inspector. Follow-ups reuse `conversation_id`.
-- **Voice input:** `useVoiceRecorder` records in the browser and `speechService.transcribeAudio` sends the clip to
+- **Dictate:** `useVoiceRecorder` records in the browser and `speechService.transcribeAudio` sends the clip to
   `POST /speech/transcribe`; the text lands in the composer.
+- **Live voice:** `useLiveVoice` listens (`liveAudio.MicVad`), transcribes each utterance, asks through
+  `chatService.ask`, splits the streamed answer into sentences and plays each one from `POST /speech/synthesize`.
+  Speaking over the reply pauses it; a real question replaces it, "stop" ends it, echo resumes it. Esc closes the bar.
+- **Listen:** `useReadAloud` reads one answer sentence by sentence with the same voice.
 - **Preview:** `document-viewer.tsx` loads `GET /documents/{id}/content` (the safe preview copy) and picks the PDF,
   image or text viewer; the PDF and text viewers have a Lens magnifier toggle.
 
-## Upgrade slots
+## Adding things
 
 | Slot | Where it plugs in |
 | --- | --- |
-| Live voice conversation | Composer and chat page (`PromptComposer`, `pages/chat.tsx`), a new hook next to `useVoiceRecorder`, and new endpoints in `speechService` |
 | New page | Add the route in `App.tsx` with the right guard, a service in `src/services/`, types in `src/types/`, and a `*.test.tsx` |
