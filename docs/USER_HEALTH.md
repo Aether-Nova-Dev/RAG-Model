@@ -39,9 +39,11 @@ Response, newest accounts first, deleted accounts left out:
 ```
 
 - `document_count` and `storage_bytes` include the user's **private** documents.
-  Admins cannot read those documents (RLS hides them), so the numbers come from the
-  `admin_user_health_stats(uuid[])` database function. It runs as its owner, returns
-  only numbers per user, and refuses any session that is not bound to an admin.
+  PostgreSQL RLS hides other users' private document rows from admins too, so the numbers
+  come from the `admin_user_health_stats(uuid[])` database function. It runs as its owner,
+  returns only numbers per user, and refuses any session that is not bound to an admin.
+  (The text of those documents is still visible to admins in the ChromaDB console; see
+  [PRIVACY_AND_ACCESS.md](PRIVACY_AND_ACCESS.md).)
 - `storage_limit_bytes` is the limit that applies to the user (0 = no limit) and `storage_limit_is_default`
   says whether it is the default (`MAX_USER_STORAGE_BYTES`) or one an admin set with
   `PUT /api/v1/admin/users/{id}/storage-limit` (FR-085 / AL-351).

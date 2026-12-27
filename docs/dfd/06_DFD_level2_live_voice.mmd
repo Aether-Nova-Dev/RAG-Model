@@ -1,0 +1,10 @@
+flowchart LR
+    Mic([Microphone]) --> V1[7.1 Voice activity detection<br/>in the browser]
+    V1 -- "utterance, 16 kHz WAV" --> V2[7.2 Transcribe<br/>whisper-voice: faster-whisper]
+    V2 -- "empty, echo or stop" --> V0([Resume or end the reply])
+    V2 -- "question text" --> V3[7.3 Ask through process 4<br/>same RLS, history, citations]
+    V3 --> H[(D1 messages + citations)]
+    V3 -- "streamed answer" --> V4[7.4 Split into sentences]
+    V4 --> V5[7.5 Synthesize each sentence<br/>whisper-voice: Kokoro, max 600 chars]
+    V5 -- "WAV audio" --> V6[7.6 Play in order<br/>echo-cancelled loopback]
+    V6 --> Spk([Speaker])

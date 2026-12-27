@@ -4,13 +4,12 @@ flowchart LR
     G([Guest visitor])
     L[[Hosted LLM APIs<br/>Groq, Alibaba]]
     F[[Firebase Auth<br/>Google Sign-In]]
-
     S((0<br/>Aether Link<br/>system))
 
     U -- "Google sign-in, documents, questions, voice" --> S
-    S -- "answers with cited sources, document status, previews" --> U
-    A -- "user actions, showcase choices, vector store actions" --> S
-    S -- "user health, audit log, wipe summary, ChromaDB reports" --> A
+    S -- "answers with cited sources, spoken replies, document status, previews" --> U
+    A -- "user actions, showcase choices, search settings, vector store actions" --> S
+    S -- "user health, audit log with IPs, full chunk text of every document incl. private, exports" --> A
     G -- "questions about showcase documents" --> S
     S -- "answers with highlighted excerpts, free-question count" --> G
     S -- "question, recent turns, authorised passages" --> L

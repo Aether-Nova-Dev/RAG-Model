@@ -25,6 +25,8 @@ from backend.app.services.vector_store import (
 )
 
 logger = logging.getLogger(__name__)
+# Same text as chat and guest Q&A; embedding errors name internal services, so they are logged, not returned.
+SEARCH_UNAVAILABLE = "Search is unavailable right now. Please try again in a moment."
 router = APIRouter(prefix="/retrieval", tags=["Retrieval"])
 
 # Internal ownership metadata never leaves the API, so public hits cannot reveal
@@ -158,9 +160,10 @@ async def retrieve_for_current_user(
     except CollectionNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Collection not found") from exc
     except EmbeddingError as exc:
+        logger.warning("Retrieval embedding failed: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
+            detail=SEARCH_UNAVAILABLE,
         ) from exc
     except (VectorStoreError, DatabaseAuthorizationError) as exc:
         logger.exception("Retrieval vector store or database authorization failed")

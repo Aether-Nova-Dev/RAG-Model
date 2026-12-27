@@ -16,7 +16,9 @@ Aether Link is a document-grounded RAG (Retrieval-Augmented Generation) workspac
   - Access to administration consoles:
     - `/admin/users` (**User Health**): account status, storage/document counts, quarantine lift, and user data wipe.
     - `/admin/audit` (**Audit Log**): rejected uploads, blocked downloads, and denied actions (90-day retention).
-    - `/admin/chromadb` (**ChromaDB Admin**): vector collection inspection, configuration, and integrity checks.
+    - `/admin/chromadb` (**ChromaDB Admin**): vector collection inspection, configuration, and integrity checks. It shows the full text of every chunk, including other users' private documents (with owner email and name), and can export chunks; it cannot download another user's private original file.
+    - `/admin/settings` (**System Settings**): search mode (hybrid / semantic / keyword), relevance thresholds and result counts.
+  - Admins cannot read other users' conversations. Full matrix: `docs/PRIVACY_AND_ACCESS.md`.
 
 ---
 
@@ -26,12 +28,14 @@ Aether Link is a document-grounded RAG (Retrieval-Augmented Generation) workspac
 | --- | --- | --- |
 | `/` | Public | Project overview and guest Q&A over showcase documents |
 | `/login` | `GuestOnly` | Google-only sign-in (`/signup` and `/verify-email` redirect here) |
-| `/chat` | `RequireAuth` | Streamed grounded Q&A, scope toggles (`Private Docs`, `Public Knowledge`), citation chips, `SourcesPanel` modal, `EvidenceInspector` drawer, quick `UploadPanel` modal |
+| `/chat` | `RequireAuth` | Streamed grounded Q&A, scope toggles (`Private Docs`, `Public Knowledge`), citation chips, `SourcesPanel` modal, `EvidenceInspector` drawer, quick `UploadPanel` modal, Dictate, Live voice bar, Listen |
+| `/chats` | `RequireAuth` | All conversations, pinning and organising |
 | `/documents` | `RequireAuth` | Document library, collection filters, multi-file upload queue, `DocumentDrawer` details & actions |
 | `/documents/:documentId/view` | `RequireAuth` | In-app PDF/TXT viewer with page navigation, zoom, and search |
 | `/admin/users` | `RequireAdmin` | User health metrics, un-quarantine, and user wipe |
 | `/admin/audit` | `RequireAdmin` | Filterable security & moderation audit log |
-| `/admin/chromadb` | `RequireAdmin` | ChromaDB collections, config, and integrity diagnostics |
+| `/admin/chromadb` | `RequireAdmin` | ChromaDB collections, documents and chunk text (private included), export, config, and integrity diagnostics |
+| `/admin/settings` | `RequireAdmin` | System Settings: search mode and thresholds |
 
 ---
 

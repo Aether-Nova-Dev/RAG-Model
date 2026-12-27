@@ -7,7 +7,7 @@
 //   - "stop", "wait", ...      -> the reply is dropped, nothing is asked
 //   - nothing, or just the agent's own words picked up by the mic (echo) -> the reply RESUMES
 // So the agent's own voice can at worst cause a short pause, never cut it off.
-// The orb tap and the Stop button stop the reply immediately.
+// The voice bar's Stop button stops the reply immediately.
 //
 // Problems: every failure (microphone, connection, speech recognition, answers, voice, session,
 // anything unexpected) becomes a plain-language `notice` that says what happened and what to do
@@ -188,7 +188,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
 
   // ---------------------------------------------------------------- reply control
 
-  /** Drop the current reply for good (new question, "stop", Stop button, orb tap). */
+  /** Drop the current reply for good (new question, "stop", Stop button). */
   const dropReply = useCallback(() => {
     pausedFromRef.current = null;
     clearSlowTimer();
@@ -226,7 +226,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
     return true;
   }, [backToListening, setState]);
 
-  /** Stop button / orb tap: stop the agent right now. */
+  /** Stop button in the voice bar: stop the agent right now. */
   const interrupt = useCallback(() => {
     const current = stateRef.current;
     turnRef.current += 1;
