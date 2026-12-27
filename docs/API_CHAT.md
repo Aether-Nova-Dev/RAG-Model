@@ -150,6 +150,9 @@ public documents only. ChromaDB is searched only inside the allowed document ids
 
 `GET /api/v1/documents/{id}/download` is **owner only**, for admins too (an admin can still export a
 *public* original from the ChromaDB console, never another user's private one). Other users can ask about a public document, see
-the cited passages and open the safe preview (`GET /documents/{id}/content`), but downloading the
+the cited passages and view the document from a citation (`GET /documents/{id}/content`): they get
+only the **safe preview copy** built in the sandbox (PDF, PNG, JPG or TXT; a DOCX arrives as its PDF
+preview), never the original, and each view is audit-logged as `public_document_viewed`. A public
+document without a preview yet (older uploads; re-index builds one) returns `404`. Downloading the
 original returns `404` (the same as a missing document) and is written to the audit log as
 `download_blocked`.
