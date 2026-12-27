@@ -1,12 +1,20 @@
 // FR-087 / AL-359: a list of files to upload. The batch is checked once (upload-check),
 // then the files are sent one at a time. Every file keeps its own state (upload %, stage,
 // reason), so one failed file never stops the others, and a failed file can be retried.
+// When the server's upload rate limit answers 429, the file waits for Retry-After and is sent
+// again, so a big batch (up to 1,000 files) queues instead of failing (AL-459).
 // Used once for the whole app by UploadManager (AL-365), so the list survives page changes.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getErrorMessage, statusOf } from '../services/api';
 import { UPLOAD_BATCH_MAX_FILES } from '../services/config';
 import { getDocument, retryDocument, uploadCheck, uploadDocument } from '../services/documentService';
-import { describeUploadError, precheck, rejectedByScan, type UploadRejection } from '../utils/uploadErrors';
+import {
+  describeUploadError,
+  precheck,
+  rateLimitWait,
+  rejectedByScan,
+  type UploadRejection,
+} from '../utils/uploadErrors';
 import type { Document, DocumentVisibility, UploadCheckFileResult } from '../types';
 
 export type UploadItemStatus =
@@ -30,6 +38,7 @@ export interface UploadItem {
   doc: Document | null;
   rejection: UploadRejection | null;
   error: string | null;
+  note?: string | null; // why a 'waiting' file is waiting, e.g. the upload rate limit (AL-459)
 }
 
 export interface BatchResult {
@@ -38,6 +47,15 @@ export interface BatchResult {
 }
 
 export const POLL_INTERVAL_MS = 3000;
+// Rate-limit waits for one file before it is given up (each wait is one rate window, AL-459).
+export const MAX_RATE_WAITS = 30;
+
+export function waitText(seconds: number): string {
+  if (seconds < 90) return `${seconds} s`;
+  return `${Math.round(seconds / 60)} min`;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
 const FOLLOWED: UploadItemStatus[] = ['queued', 'processing'];
 const ACTIVE: UploadItemStatus[] = ['waiting', 'uploading'];
@@ -170,7 +188,7 @@ export function useUploadQueue({ onDocument }: Options = {}) {
     if (added.length) setItems((list) => [...list, ...added]);
     setNotice(
       skipped
-        ? `You can upload up to ${UPLOAD_BATCH_MAX_FILES} files at a time. ${skipped} file${skipped === 1 ? ' was' : 's were'} not added.`
+        ? `You can upload up to ${UPLOAD_BATCH_MAX_FILES.toLocaleString('en-US')} files at a time. ${skipped} file${skipped === 1 ? ' was' : 's were'} not added.`
         : null,
     );
   }, []);
@@ -194,27 +212,33 @@ export function useUploadQueue({ onDocument }: Options = {}) {
       visibility: DocumentVisibility,
       collectionId?: string | null,
     ): Promise<Document | null> => {
-      if (!item.file) return null;
-      patch(item.id, { status: 'uploading', progress: 0, visibility, rejection: null, error: null });
-      try {
-        const doc = collectionId
-          ? await uploadDocument(
-              item.file,
-              visibility,
-              (percent) => patch(item.id, { progress: percent }),
-              collectionId,
-            )
-          : await uploadDocument(
-              item.file,
-              visibility,
-              (percent) => patch(item.id, { progress: percent }),
-            );
-        patch(item.id, { ...fromDocument(doc), progress: 100 });
-        onDocumentRef.current?.(doc, 'uploaded');
-        return doc;
-      } catch (error) {
-        patch(item.id, { status: 'rejected', rejection: describeUploadError(error) });
-        return null;
+      const file = item.file;
+      if (!file) return null;
+      for (let waits = 0; ; waits += 1) {
+        patch(item.id, { status: 'uploading', progress: 0, visibility, rejection: null, error: null, note: null });
+        try {
+          const onProgress = (percent: number) => patch(item.id, { progress: percent });
+          const doc = collectionId
+            ? await uploadDocument(file, visibility, onProgress, collectionId)
+            : await uploadDocument(file, visibility, onProgress);
+          patch(item.id, { ...fromDocument(doc), progress: 100, note: null });
+          onDocumentRef.current?.(doc, 'uploaded');
+          return doc;
+        } catch (error) {
+          // AL-459: over the per-minute upload limit: wait for the window to end, then send again.
+          const wait = rateLimitWait(error);
+          if (wait !== null && waits < MAX_RATE_WAITS) {
+            patch(item.id, {
+              status: 'waiting',
+              progress: 0,
+              note: `Upload limit reached: continuing in ${waitText(wait)}`,
+            });
+            await sleep(wait * 1000);
+            continue;
+          }
+          patch(item.id, { status: 'rejected', rejection: describeUploadError(error), note: null });
+          return null;
+        }
       }
     },
     [patch],
