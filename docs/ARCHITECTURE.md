@@ -567,7 +567,7 @@ isolation suite, then the full suite. With `CI=true`, database tests fail instea
 
 | Item | Note |
 |---|---|
-| Admins can read private chunk text | By design today; a product decision is open ([PRIVACY_AND_ACCESS.md](PRIVACY_AND_ACCESS.md) "Open decision") |
+| Admins can read private chunk text | By design, decided 27 Dec 2026 ([PRIVACY_AND_ACCESS.md](PRIVACY_AND_ACCESS.md) "Decision"); users should be told |
 | No encryption at rest for documents | Only audit-log IP addresses are encrypted |
 | ChromaDB without authentication | Safe only while it listens on loopback |
 | Re-ranking not used in chat | Available on `/retrieval/query`; can be switched on for chat on a GPU host |
