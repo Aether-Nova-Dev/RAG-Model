@@ -54,6 +54,22 @@ export function rejectedByScan(reason?: string | null): UploadRejection {
   };
 }
 
+const RATE_WAIT_DEFAULT_S = 60; // the per-minute upload window, when the server sends no Retry-After
+const RATE_WAIT_MAX_S = 3600; // the longest window (bytes per hour)
+
+/**
+ * Seconds to wait before sending a file again after the upload rate limit (HTTP 429), from the
+ * server's Retry-After header; null for every other error. The upload list waits this long and
+ * continues, so a big batch queues instead of failing (AL-459).
+ */
+export function rateLimitWait(error: unknown): number | null {
+  if (statusOf(error) !== 429 || !axios.isAxiosError(error)) return null;
+  const header = error.response?.headers?.['retry-after'];
+  const seconds = Number.parseInt(String(header ?? ''), 10);
+  if (!Number.isFinite(seconds) || seconds <= 0) return RATE_WAIT_DEFAULT_S;
+  return Math.min(seconds, RATE_WAIT_MAX_S);
+}
+
 export function describeUploadError(error: unknown): UploadRejection {
   const status = statusOf(error);
   const detail = getErrorMessage(error, '');

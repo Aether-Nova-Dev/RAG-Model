@@ -1,4 +1,4 @@
-// FR-008 / FR-087 upload UI: choose or drop up to 10 files, private/public toggle (FR-077),
+// FR-008 / FR-087 upload UI: choose or drop up to 1,000 files (AL-459), private/public toggle (FR-077),
 // optional private collection target, quota visibility, and one row per file with upload %,
 // stage, reason and Retry (AL-359).
 import { useEffect, useRef, useState, type DragEvent } from 'react';
@@ -212,7 +212,7 @@ export default function UploadPanel({
                   )}
           </strong>
           <span className="block text-xs text-muted-foreground">
-            PDF, DOCX, TXT, PNG, JPG · up to {formatBytes(MAX_UPLOAD_BYTES)} each, {UPLOAD_BATCH_MAX_FILES} at a time
+            PDF, DOCX, TXT, PNG, JPG · up to {formatBytes(MAX_UPLOAD_BYTES)} each, {UPLOAD_BATCH_MAX_FILES.toLocaleString('en-US')} at a time
           </span>
         </div>
       </div>

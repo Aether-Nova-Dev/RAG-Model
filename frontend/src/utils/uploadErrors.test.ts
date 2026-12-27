@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeUploadError, precheck } from './uploadErrors';
+import { describeUploadError, precheck, rateLimitWait } from './uploadErrors';
 import { MAX_UPLOAD_BYTES } from '../services/config';
 
 const httpError = (status: number, detail: string) =>
@@ -63,6 +63,32 @@ describe('describeUploadError (FR-068)', () => {
     const r = describeUploadError(httpError(503, 'Upload limits cannot be checked right now. Please try again in a moment.'));
     expect(r).toMatchObject({ kind: 'other', retryable: true, security: false });
     expect(r.reason).toContain('Upload limits cannot be checked');
+  });
+});
+
+describe('rateLimitWait (AL-459)', () => {
+  const rateError = (headers: Record<string, string> = {}) =>
+    Object.assign(new Error('Upload limit reached'), {
+      isAxiosError: true,
+      response: { status: 429, headers, data: { detail: 'Upload limit reached: 60 files per minute.' } },
+    });
+
+  it('waits as long as the server says in Retry-After', () => {
+    expect(rateLimitWait(rateError({ 'retry-after': '42' }))).toBe(42);
+  });
+
+  it('waits one minute when Retry-After is missing or not a number', () => {
+    expect(rateLimitWait(rateError())).toBe(60);
+    expect(rateLimitWait(rateError({ 'retry-after': 'soon' }))).toBe(60);
+  });
+
+  it('never waits longer than one hour', () => {
+    expect(rateLimitWait(rateError({ 'retry-after': '99999' }))).toBe(3600);
+  });
+
+  it('does not wait for other errors', () => {
+    expect(rateLimitWait(httpError(503, 'Malware scanning is temporarily unavailable.'))).toBeNull();
+    expect(rateLimitWait(new Error('boom'))).toBeNull();
   });
 });
 

@@ -41,7 +41,7 @@ with role `admin`. Rules that apply everywhere:
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/documents/upload-check` | user | Check a planned batch (names, sizes) against batch, storage and rate limits before sending files |
+| POST | `/documents/upload-check` | user | Check a planned batch (names, sizes) against the batch cap and storage before sending files; never refused for the rate limit (the client waits on 429, AL-459) |
 | POST | `/documents` | user | Upload (multipart: `file`, `visibility` = private/public, optional `collection_id`). 201, status `queued`; 400 bad type, 409 duplicate, 413 / 429 over limits |
 | GET | `/documents` | user | Own documents and public documents |
 | GET | `/documents/{id}` | user | One document (`user_id` shown only to the owner) |
@@ -52,8 +52,8 @@ with role `admin`. Rules that apply everywhere:
 | GET | `/documents/{id}/download` | user (owner) | Original file; other users get 404 and an audit entry `download_blocked` |
 | DELETE | `/documents/{id}` | user (owner; admin for public) | Delete the document, its chunks, vectors, images and files; 204 |
 
-Supported types: `.pdf`, `.docx`, `.txt`, `.png`, `.jpg`, `.jpeg`; at most 1 GB per file and 10 files
-per batch. Statuses: `queued`, `scanning`, `processing`, `indexed`, `failed`, `rejected` (and the older
+Supported types: `.pdf`, `.docx`, `.txt`, `.png`, `.jpg`, `.jpeg`; at most 1 GB per file and 1,000 files
+per selection; uploads are rate-limited to 60 files per minute per user, and the upload list waits on 429 and continues (AL-459). Statuses: `queued`, `scanning`, `processing`, `indexed`, `failed`, `rejected` (and the older
 `pending`). See [ARCHITECTURE.md](ARCHITECTURE.md) §4.
 
 ## Collections — `api/v1/collections.py`

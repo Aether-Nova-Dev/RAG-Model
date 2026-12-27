@@ -14,6 +14,7 @@ git log develop --merges --first-parent --format='%cs %s%n%b'
 | Planned | Where it lands |
 |---|---|
 | Live voice conversation (speak a question, hear the answer) | `whisper-voice` service, `/api/v1/speech/*`, chat composer. See [ARCHITECTURE.md §10](ARCHITECTURE.md) |
+| Upload queue: no per-user document cap, 1,000 files per selection, 60 files per minute, the upload list waits on 429 (AL-459) | `upload_limits.py`, `/documents/upload-check`, `useUploadQueue.ts` |
 | Next items | Add a row here when the PR is opened |
 
 ---

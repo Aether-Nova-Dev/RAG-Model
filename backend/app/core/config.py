@@ -289,13 +289,15 @@ class Settings(BaseConfig):
     UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", "uploads")
     # FR-085 / AL-352: up to 1 GB per file for the testing phase (production can lower it in .env).
     MAX_UPLOAD_BYTES: int = int(os.getenv("MAX_UPLOAD_BYTES", str(1024 * 1024 * 1024)))
-    # Multi-file uploads (FR-087 / AL-357). Files allowed in one batch pre-check, and the
-    # total size of a user's documents (0 = no storage limit).
-    UPLOAD_BATCH_MAX_FILES: int = int(os.getenv("UPLOAD_BATCH_MAX_FILES", "10"))
+    # Multi-file uploads (FR-087 / AL-357). Files allowed in one batch pre-check (a safety cap on
+    # the request size only: there is no limit on how many documents a user keeps, AL-459), and
+    # the total size of a user's documents (0 = no storage limit).
+    UPLOAD_BATCH_MAX_FILES: int = int(os.getenv("UPLOAD_BATCH_MAX_FILES", "1000"))
     MAX_USER_STORAGE_BYTES: int = int(os.getenv("MAX_USER_STORAGE_BYTES", str(1024 * 1024 * 1024)))
-    # Per-user upload rate limits, answered with HTTP 429 + Retry-After (0 turns a limit off).
-    UPLOAD_RATE_MAX_FILES: int = int(os.getenv("UPLOAD_RATE_MAX_FILES", "20"))
-    UPLOAD_RATE_FILES_WINDOW_MINUTES: int = int(os.getenv("UPLOAD_RATE_FILES_WINDOW_MINUTES", "10"))
+    # Per-user upload rate limits against floods, answered with HTTP 429 + Retry-After (0 turns a
+    # limit off). The upload list waits for Retry-After and continues, so big batches queue (AL-459).
+    UPLOAD_RATE_MAX_FILES: int = int(os.getenv("UPLOAD_RATE_MAX_FILES", "60"))
+    UPLOAD_RATE_FILES_WINDOW_MINUTES: int = int(os.getenv("UPLOAD_RATE_FILES_WINDOW_MINUTES", "1"))
     UPLOAD_RATE_MAX_BYTES: int = int(os.getenv("UPLOAD_RATE_MAX_BYTES", str(2 * 1024 * 1024 * 1024)))
     UPLOAD_RATE_BYTES_WINDOW_MINUTES: int = int(os.getenv("UPLOAD_RATE_BYTES_WINDOW_MINUTES", "60"))
     CLAMAV_HOST: str = os.getenv("CLAMAV_HOST", "localhost")
