@@ -85,7 +85,7 @@ async def test_keyword_mode_needs_no_embedding_model(async_client, test_user: Us
     await _corpus(async_client, test_user)
 
     async def no_model(_):
-        raise EmbeddingError("model down")
+        raise EmbeddingError("Ollama embedding request failed with HTTP 500 after 3 retries.")
 
     monkeypatch.setattr(retrieval_api, "embed_query", no_model)
     body = await _search(async_client, test_user, "QX-7731", mode="keyword")
@@ -98,6 +98,8 @@ async def test_keyword_mode_needs_no_embedding_model(async_client, test_user: Us
             SEARCH, headers=_headers(test_user), json={"query": "QX-7731", "mode": mode}
         )
         assert response.status_code == 503
+        assert response.json()["detail"] == retrieval_api.SEARCH_UNAVAILABLE
+        assert "Ollama" not in response.text  # internal error text is logged, not returned
 
 
 async def test_hybrid_puts_chunk_found_by_both_first(async_client, test_user: User):
