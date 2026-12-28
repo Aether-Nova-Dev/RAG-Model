@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import iconUrl from "../images/icon.png";
+import AetherMark from "../components/AetherMark";
 import {
   BookOpen,
   ChevronDown,
@@ -387,7 +387,7 @@ export default function SidebarApp() {
       {/* Header */}
       <header className="flex items-center justify-between border-b border-border bg-sidebar px-3 py-2">
         <div className="flex items-center gap-2">
-          <img src={iconUrl} alt="AetherLink" className="h-7 w-7 rounded-md object-contain" />
+          <AetherMark size={28} />
           <span className="text-sm font-semibold tracking-tight">AetherLink</span>
         </div>
         <div className="flex items-center gap-1">

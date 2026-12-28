@@ -176,6 +176,29 @@ button:disabled {
   backdrop-filter: blur(18px) saturate(140%);
 }
 
+/* Logo */
+.al-mark {
+  --am-tile: #f6f7f9;
+  --am-outline: #1d4ed8;
+  --am-branch: #0ea5e9;
+  flex: none;
+  border-radius: 24%;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.dark .al-mark {
+  --am-tile: #0b0f17;
+  --am-outline: #60a5fa;
+  --am-branch: #38bdf8;
+}
+
+.al-mark__tile { fill: var(--am-tile); }
+.al-mark__outline { stroke: var(--am-outline); }
+.al-mark__branch { stroke: var(--am-branch); }
+.al-mark__apex { fill: var(--am-tile); stroke: var(--am-outline); }
+.al-mark__dot { fill: var(--am-branch); }
+.al-mark__end { fill: var(--am-outline); }
+
 /* Buttons */
 .al-btn {
   display: inline-flex;

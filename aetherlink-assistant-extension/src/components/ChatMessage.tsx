@@ -4,7 +4,7 @@ import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import 'katex/dist/katex.min.css'
 import type {Message} from '../lib/client'
-import logoUrl from '../images/icon-32.png'
+import AetherMark from './AetherMark'
 
 const ReactMarkdown = lazy(() => import('react-markdown'))
 
@@ -37,11 +37,7 @@ export default function ChatMessage({message, onSpeak}: ChatMessageProps) {
   return (
     <div className="group flex flex-col gap-1.5 px-3 py-2.5">
       <div className="flex items-start gap-2.5">
-        <img
-          src={logoUrl}
-          alt="AetherLink"
-          className="mt-0.5 size-6 shrink-0 rounded-full border border-border/60 bg-background object-contain p-0.5"
-        />
+        <AetherMark size={26} />
         <div className="min-w-0 flex-1 text-sm leading-relaxed text-foreground">
           <div className="prose prose-sm dark:prose-invert max-w-none break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/70 [&_pre]:p-2.5 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_ul]:my-1.5 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:my-0.5 [&_p]:my-1.5">
             <Suspense
