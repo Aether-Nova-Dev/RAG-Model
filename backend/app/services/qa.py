@@ -44,6 +44,7 @@ from backend.app.services.vector_store import RetrievedChunk, query_authorized_c
 
 if TYPE_CHECKING:
     from backend.app.services.query_rewriter import Turn
+    from backend.app.services.retrieval_filters import ScopeContext
 
 logger = logging.getLogger(__name__)
 
@@ -248,6 +249,7 @@ def prepare_conversational(
     needs_clarification: bool = False,
     timings_ms: Optional[dict[str, float]] = None,
     inventory: Optional[query_intent.DocumentInventory] = None,
+    scope_context: Optional[ScopeContext] = None,
 ) -> PreparedQuestion:
     """Ordinary conversation, system-capability questions, or safe clarification (no retrieval)."""
     return PreparedQuestion(
@@ -262,6 +264,7 @@ def prepare_conversational(
             guest_mode=guest_mode,
             needs_clarification=needs_clarification,
             inventory=inventory,
+            scope_context=scope_context,
         ),
         intent=query_intent.QueryIntent.CONVERSATIONAL,
         needs_clarification=needs_clarification,
@@ -366,6 +369,7 @@ async def prepare(
     history: Sequence[Turn] = (),
     scoped_document_ids: Optional[frozenset[str]] = None,
     explicit_document_scope: bool = False,
+    scope_context: Optional[ScopeContext] = None,
 ) -> PreparedQuestion:
     if decision is None:
         decision = await query_intent.route_query(
@@ -376,6 +380,7 @@ async def prepare(
             include_public=include_public,
             include_private=include_private,
             scoped_document_ids=scoped_document_ids,
+            scope_context=scope_context,
         )
     base_timings = _merge_timings(None, router_ms=decision.took_ms)
 
@@ -387,6 +392,7 @@ async def prepare(
             needs_clarification=decision.needs_clarification,
             timings_ms=base_timings,
             inventory=decision.inventory,
+            scope_context=scope_context,
         )
     if decision.intent == query_intent.QueryIntent.GENERAL_KNOWLEDGE:
         # Document-first RAG guard: the intent router only sees filenames, not document contents.
@@ -409,7 +415,12 @@ async def prepare(
             )
             retrieval_ms = (time.perf_counter() - t0) * 1000
             if doc_hits:
-                candidate = prepare_from_passages(question, doc_hits, conversation_id)
+                candidate = prepare_from_passages(
+                    question,
+                    doc_hits,
+                    conversation_id,
+                    scope_context=scope_context,
+                )
                 if candidate.messages:
                     candidate.timings_ms = _merge_timings(base_timings, retrieval_ms=retrieval_ms)
                     return candidate
@@ -529,6 +540,7 @@ async def prepare(
         conversation_id,
         explicit_document=bool(target_ids) or explicit_document_scope or is_comp,
         history=history if is_followup else (),
+        scope_context=scope_context,
     )
     prepared.timings_ms = _merge_timings(base_timings, retrieval_ms=retrieval_ms)
     return prepared
@@ -541,6 +553,7 @@ def prepare_from_passages(
     *,
     explicit_document: bool = False,
     history: Sequence[Turn] = (),
+    scope_context: Optional[ScopeContext] = None,
 ) -> PreparedQuestion:
     """Everything after retrieval (shared by the API and the evaluation harness, FR-052-FR-056)."""
     comparison = multi_doc.is_comparison(question)
@@ -557,7 +570,12 @@ def prepare_from_passages(
     enough = bool(passages) if explicit_document else evidence_is_sufficient(passages)
     messages = (
         grounded_prompt.build_messages(
-            question, passages, settings.LLM_MODEL, comparison=comparison, history=history
+            question,
+            passages,
+            settings.LLM_MODEL,
+            comparison=comparison,
+            history=history,
+            scope_context=scope_context,
         )
         if enough
         else []
