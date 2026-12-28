@@ -56,6 +56,17 @@ export default function AskPanel(props: AskPanelProps) {
     if (list && messages.length > 0) list.scrollTo({top: list.scrollHeight, behavior: 'smooth'})
   }, [messages, asking])
 
+  // The live voice bar makes the list smaller: stay at the newest message then too.
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const observer = new ResizeObserver(() => {
+      if (list.querySelector('.al-msg, .al-msg-you')) list.scrollTo({top: list.scrollHeight})
+    })
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [props.isSignedIn])
+
   if (!props.isSignedIn) {
     return (
       <div className="al-page">

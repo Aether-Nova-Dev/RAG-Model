@@ -25,6 +25,16 @@ interface CoursesPanelProps {
   onSend: (item: MoodleResource) => void
 }
 
+/** The LMS sends its login page instead of data when the login has ended. */
+function clearMessage(status: string): string {
+  if (/not valid JSON|Unexpected token|JSON\.parse/.test(status)) {
+    return 'Your LMS login has ended. Sign in to the LMS again, then load your courses.'
+  }
+  if (/sesskey/.test(status)) return 'Open the LMS in this tab and sign in there first.'
+  if (status === 'Failed to fetch') return 'The LMS cannot be reached. Check your internet and try again.'
+  return status
+}
+
 /** Your LMS courses, their files, and one button to send them to Aether Link. */
 export default function CoursesPanel(props: CoursesPanelProps) {
   const {courses, status, loading, onLoad, isSignedIn} = props
@@ -35,7 +45,7 @@ export default function CoursesPanel(props: CoursesPanelProps) {
       {isProblem && (
         <p className="al-note al-note--error" role="alert">
           <TriangleAlert aria-hidden="true" />
-          {status}
+          {clearMessage(status)}
         </p>
       )}
 
