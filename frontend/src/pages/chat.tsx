@@ -9,11 +9,13 @@ import {
 import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
+  ChevronDown,
   MessageSquarePlus,
   Check,
   Copy,
   FileCheck,
   FileText,
+  Folder,
   Globe,
   Lock,
   PanelLeft,
@@ -50,10 +52,11 @@ import LiveVoiceOverlay from '../components/voice/LiveVoiceOverlay';
 import type { LiveAskFn, LiveAskResult } from '../hooks/useLiveVoice';
 import type { WorkspaceContextValue } from '../layouts/AppLayout';
 import { ask, ChatError, getConversation } from '../services/chatService';
+import { listCollections } from '../services/collectionService';
 import { getDocument, isViewableDocument, listDocuments } from '../services/documentService';
 import { session } from '../services/session';
 import { playSound } from '../services/sounds';
-import type { ChatAnswer, ChatSource, ConversationMessage, Document } from '../types';
+import type { ChatAnswer, ChatSource, Collection, ConversationMessage, Document } from '../types';
 
 const QUESTION_MAX = 4000;
 const SCOPE_WARNING = 'Select Private Docs, Public Knowledge, or @mention a document to ask.';
@@ -139,6 +142,15 @@ export default function ChatPage() {
   const [loadingThread, setLoadingThread] = useState(false);
 
   const [docs, setDocs] = useState<Document[]>([]);
+  const [docsLoaded, setDocsLoaded] = useState(false);
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string>('');
+  const [lockedCollectionName, setLockedCollectionName] = useState<string | null>(null);
+  const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([]);
+  const [privateMenuOpen, setPrivateMenuOpen] = useState(false);
+  const [filesMenuOpen, setFilesMenuOpen] = useState(false);
+  const privateMenuRef = useRef<HTMLDivElement>(null);
+  const filesMenuRef = useRef<HTMLDivElement>(null);
   const initialAskDoc = (location.state as { askDoc?: string } | null)?.askDoc;
   const [input, setInput] = useState(() => (initialAskDoc ? `@${initialAskDoc} ` : ''));
   const [includePrivate, setIncludePrivate] = useState(true);
@@ -191,8 +203,37 @@ export default function ChatPage() {
   useEffect(() => {
     listDocuments()
       .then(setDocs)
-      .catch(() => setDocs([]));
+      .catch(() => setDocs([]))
+      .finally(() => setDocsLoaded(true));
+    listCollections()
+      .then(setCollections)
+      .catch(() => setCollections([]));
   }, []);
+
+  useEffect(() => {
+    if (!privateMenuOpen && !filesMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (privateMenuOpen && privateMenuRef.current && !privateMenuRef.current.contains(target)) {
+        setPrivateMenuOpen(false);
+      }
+      if (filesMenuOpen && filesMenuRef.current && !filesMenuRef.current.contains(target)) {
+        setFilesMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setPrivateMenuOpen(false);
+        setFilesMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [privateMenuOpen, filesMenuOpen]);
 
   const matchedInspectorDoc = useMemo(
     () => (inspectorSource ? docs.find((d) => d.id === inspectorSource.document_id) ?? null : null),
@@ -232,6 +273,13 @@ export default function ChatPage() {
       setTitle('New chat');
       setTurns([]);
       setPreview(null);
+      setSelectedCollectionId('');
+      setLockedCollectionName(null);
+      setSelectedDocumentIds([]);
+      setIncludePrivate(true);
+      setIncludePublic(true);
+      setPrivateMenuOpen(false);
+      setFilesMenuOpen(false);
       return;
     }
     if (!conversationParam) {
@@ -240,6 +288,13 @@ export default function ChatPage() {
       setTitle('New chat');
       setTurns([]);
       setPreview(null);
+      setSelectedCollectionId('');
+      setLockedCollectionName(null);
+      setSelectedDocumentIds([]);
+      setIncludePrivate(true);
+      setIncludePublic(true);
+      setPrivateMenuOpen(false);
+      setFilesMenuOpen(false);
       return;
     }
     if (conversationParam === conversationIdRef.current && turnsLengthRef.current > 0) {
@@ -248,6 +303,8 @@ export default function ChatPage() {
     }
     // Another chat was opened: its sources are different, so close the old file.
     setPreview(null);
+    setPrivateMenuOpen(false);
+    setFilesMenuOpen(false);
     let cancelled = false;
     setLoadingThread(true);
     getConversation(conversationParam)
@@ -256,6 +313,14 @@ export default function ChatPage() {
         setConversationId(detail.id);
         setTitle(detail.title);
         setTurns(mapMessagesToTurns(detail.messages));
+        const restoredCollectionId = detail.collection_id ?? '';
+        setSelectedCollectionId(restoredCollectionId);
+        setLockedCollectionName(detail.collection_name ?? null);
+        setSelectedDocumentIds([]);
+        if (restoredCollectionId) {
+          setIncludePrivate(true);
+          setIncludePublic(false);
+        }
       })
       .catch(() => {
         if (!cancelled) setTurns([]);
@@ -273,7 +338,89 @@ export default function ChatPage() {
     streamEndRef.current?.scrollIntoView?.({ behavior: 'smooth' });
   }, [turns.length, lastTurnText]);
 
+  const isCollectionLocked = Boolean(conversationId || turns.length > 0);
+  const isLockedToCollection = isCollectionLocked && Boolean(selectedCollectionId);
+
   const indexedDocs = useMemo(() => docs.filter((d) => d.status === 'indexed'), [docs]);
+
+  const indexedPrivateCountByCollection = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of indexedDocs) {
+      if (d.visibility === 'private' && d.collection_id) {
+        counts.set(d.collection_id, (counts.get(d.collection_id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [indexedDocs]);
+
+  const nonEmptyCollections = useMemo(
+    () =>
+      collections
+        .filter((c) => c.id != null && c.id !== '')
+        .map((c) => ({
+          ...c,
+          indexedCount: docsLoaded
+            ? (indexedPrivateCountByCollection.get(c.id) ?? 0)
+            : c.document_count,
+        }))
+        .filter((c) => c.indexedCount > 0),
+    [collections, docsLoaded, indexedPrivateCountByCollection],
+  );
+
+  const selectedCollection = useMemo(
+    () => collections.find((c) => c.id === selectedCollectionId) ?? null,
+    [collections, selectedCollectionId],
+  );
+  const selectedCollectionName = selectedCollection?.name ?? lockedCollectionName ?? 'Collection';
+
+  const scopedCollectionDocs = useMemo(() => {
+    if (!selectedCollectionId) return [];
+    return indexedDocs.filter((d) => {
+      if (d.collection_id !== selectedCollectionId) return false;
+      return (
+        (d.visibility === 'private' && includePrivate) ||
+        (d.visibility === 'public' && includePublic)
+      );
+    });
+  }, [indexedDocs, includePrivate, includePublic, selectedCollectionId]);
+
+  useEffect(() => {
+    if (selectedDocumentIds.length === 0) return;
+    const validIds = new Set(scopedCollectionDocs.map((d) => d.id));
+    setSelectedDocumentIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [scopedCollectionDocs, selectedDocumentIds.length]);
+
+  const filesChipLabel = useMemo(() => {
+    if (selectedDocumentIds.length === 0) {
+      return `All files (${scopedCollectionDocs.length})`;
+    }
+    if (selectedDocumentIds.length === 1) {
+      return (
+        scopedCollectionDocs.find((d) => d.id === selectedDocumentIds[0])?.filename ??
+        indexedDocs.find((d) => d.id === selectedDocumentIds[0])?.filename ??
+        '1 file'
+      );
+    }
+    return `${selectedDocumentIds.length} files`;
+  }, [indexedDocs, scopedCollectionDocs, selectedDocumentIds]);
+
+  const composerScopeLabel = useMemo(() => {
+    if (selectedCollectionId) {
+      const filesPart =
+        selectedDocumentIds.length > 0
+          ? `${selectedDocumentIds.length} ${selectedDocumentIds.length === 1 ? 'file' : 'files'}`
+          : 'All files';
+      const colPart = `${selectedCollectionName} · ${filesPart}`;
+      return includePublic ? `${colPart} + Public` : colPart;
+    }
+    if (includePrivate && includePublic) return 'Private + Public';
+    if (includePrivate) return 'Private only';
+    if (includePublic) return 'Public only';
+    return 'Select a scope';
+  }, [includePrivate, includePublic, selectedCollectionId, selectedCollectionName, selectedDocumentIds.length]);
   const mentionItems = useMemo<PromptComposerItem[]>(
     () =>
       indexedDocs.map((d) => ({
@@ -320,6 +467,8 @@ export default function ChatPage() {
       }
       if (isStreamingRef.current) return false;
       setScopeWarning(null);
+      setPrivateMenuOpen(false);
+      setFilesMenuOpen(false);
 
       isStreamingRef.current = true;
       stopReading();
@@ -354,6 +503,8 @@ export default function ChatPage() {
             conversation_id: conversationId ?? undefined,
             include_private: includePrivate,
             include_public: includePublic,
+            ...(selectedCollectionId ? { collection_ids: [selectedCollectionId] } : {}),
+            ...(selectedDocumentIds.length > 0 ? { document_ids: selectedDocumentIds } : {}),
           },
           {
             signal: controller.signal,
@@ -384,6 +535,9 @@ export default function ChatPage() {
           setTitle(question.slice(0, 60));
           navigate(`/chat?c=${answer.conversation_id}`, { replace: true });
         }
+        if (answer.collection_name) {
+          setLockedCollectionName(answer.collection_name);
+        }
         void outlet?.refreshSidebar();
         live?.onSettled?.({ answer: answer.answer, error: null });
       } catch (err) {
@@ -408,7 +562,17 @@ export default function ChatPage() {
       }
       return true;
     },
-    [conversationId, includePrivate, includePublic, indexedDocs, navigate, outlet, stopReading],
+    [
+      conversationId,
+      includePrivate,
+      includePublic,
+      indexedDocs,
+      navigate,
+      outlet,
+      selectedCollectionId,
+      selectedDocumentIds,
+      stopReading,
+    ],
   );
 
   // Live voice asks through the same pipeline, so its turns land in this conversation.
@@ -682,15 +846,129 @@ export default function ChatPage() {
           placeholder="Ask anything about your documents"
           header={
             <div className="ws-composer__chips">
-              <button
-                type="button"
-                className={`ws-scope-chip${includePrivate ? ' ws-scope-chip--on' : ''}`}
-                onClick={() => setIncludePrivate((v) => !v)}
-                aria-pressed={includePrivate}
-              >
-                <Lock size={12} />
-                <span>Private Docs</span>
-              </button>
+              {/* Private Docs / Collection dropdown chip */}
+              <div className="ws-scope-dropdown" ref={privateMenuRef}>
+                <button
+                  type="button"
+                  className={`ws-scope-chip${includePrivate || selectedCollectionId ? ' ws-scope-chip--on' : ''}${isLockedToCollection ? ' ws-scope-chip--locked' : ''}`}
+                  disabled={isLockedToCollection}
+                  aria-haspopup={isLockedToCollection ? undefined : 'menu'}
+                  aria-expanded={isLockedToCollection ? undefined : privateMenuOpen}
+                  title={
+                    isLockedToCollection
+                      ? `Locked to ${selectedCollectionName}. Start a new chat to switch collections.`
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (isLockedToCollection) return;
+                    setPrivateMenuOpen((v) => !v);
+                    setFilesMenuOpen(false);
+                  }}
+                >
+                  {isLockedToCollection ? (
+                    <Lock size={12} aria-hidden="true" />
+                  ) : selectedCollectionId ? (
+                    <Folder size={12} aria-hidden="true" />
+                  ) : (
+                    <Lock size={12} aria-hidden="true" />
+                  )}
+                  <span className="ws-scope-chip__label">
+                    {selectedCollectionId ? selectedCollectionName : 'Private Docs'}
+                  </span>
+                  {!isLockedToCollection && (
+                    <ChevronDown size={11} className="ws-scope-select__caret" aria-hidden="true" />
+                  )}
+                </button>
+                {privateMenuOpen && !isLockedToCollection && (
+                  <div className="ws-scope-popover" role="menu" aria-label="Private Docs scope">
+                    <button
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={includePrivate && !selectedCollectionId}
+                      className={`ws-scope-popover__item${includePrivate && !selectedCollectionId ? ' is-active' : ''}`}
+                      onClick={() => {
+                        setIncludePrivate(true);
+                        setSelectedCollectionId('');
+                        setLockedCollectionName(null);
+                        setSelectedDocumentIds([]);
+                        setPrivateMenuOpen(false);
+                      }}
+                    >
+                      <span className="ws-scope-popover__item-left">
+                        <Lock size={12} aria-hidden="true" />
+                        <span className="ws-scope-popover__item-name">All Private Docs</span>
+                      </span>
+                      {includePrivate && !selectedCollectionId && <Check size={12} aria-hidden="true" />}
+                    </button>
+
+                    {!isCollectionLocked ? (
+                      nonEmptyCollections.length > 0 && (
+                        <>
+                          <div className="ws-scope-popover__divider" />
+                          {nonEmptyCollections.map((col) => {
+                            const active = selectedCollectionId === col.id;
+                            return (
+                              <button
+                                key={col.id}
+                                type="button"
+                                role="menuitemradio"
+                                aria-checked={active}
+                                className={`ws-scope-popover__item${active ? ' is-active' : ''}`}
+                                onClick={() => {
+                                  setIncludePrivate(true);
+                                  setIncludePublic(false);
+                                  setSelectedCollectionId(col.id);
+                                  setLockedCollectionName(col.name);
+                                  setSelectedDocumentIds([]);
+                                  setPrivateMenuOpen(false);
+                                }}
+                              >
+                                <span className="ws-scope-popover__item-left">
+                                  <Folder size={12} aria-hidden="true" />
+                                  <span className="ws-scope-popover__item-name">{col.name}</span>
+                                </span>
+                                <span className="ws-scope-popover__item-right">
+                                  <span className="ws-scope-popover__count">{col.indexedCount}</span>
+                                  {active && <Check size={12} aria-hidden="true" />}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </>
+                      )
+                    ) : (
+                      <>
+                        <div className="ws-scope-popover__divider" />
+                        <div className="ws-scope-popover__note">
+                          Start a new chat to scope to a collection
+                        </div>
+                      </>
+                    )}
+
+                    <div className="ws-scope-popover__divider" />
+                    <button
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={!includePrivate && !selectedCollectionId}
+                      className={`ws-scope-popover__item${!includePrivate && !selectedCollectionId ? ' is-active' : ''}`}
+                      onClick={() => {
+                        setIncludePrivate(false);
+                        setSelectedCollectionId('');
+                        setLockedCollectionName(null);
+                        setSelectedDocumentIds([]);
+                        setPrivateMenuOpen(false);
+                      }}
+                    >
+                      <span className="ws-scope-popover__item-left">
+                        <span className="ws-scope-popover__item-name">Off</span>
+                      </span>
+                      {!includePrivate && !selectedCollectionId && <Check size={12} aria-hidden="true" />}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Public Knowledge toggle chip */}
               <button
                 type="button"
                 className={`ws-scope-chip${includePublic ? ' ws-scope-chip--on' : ''}`}
@@ -700,6 +978,69 @@ export default function ChatPage() {
                 <Globe size={12} />
                 <span>Public Knowledge</span>
               </button>
+
+              {/* Files multi-select chip (only when a collection is active) */}
+              {selectedCollectionId && (
+                <div className="ws-scope-dropdown" ref={filesMenuRef}>
+                  <button
+                    type="button"
+                    className={`ws-scope-chip${selectedDocumentIds.length > 0 ? ' ws-scope-chip--on' : ''}`}
+                    aria-haspopup="dialog"
+                    aria-expanded={filesMenuOpen}
+                    title="Select files in collection"
+                    onClick={() => {
+                      setFilesMenuOpen((v) => !v);
+                      setPrivateMenuOpen(false);
+                    }}
+                  >
+                    <FileText size={12} aria-hidden="true" />
+                    <span className="ws-scope-chip__label">{filesChipLabel}</span>
+                    <ChevronDown size={11} className="ws-scope-select__caret" aria-hidden="true" />
+                  </button>
+                  {filesMenuOpen && (
+                    <div
+                      className="ws-scope-popover"
+                      role="dialog"
+                      aria-label={`Files in ${selectedCollectionName}`}
+                    >
+                      <label className="ws-scope-popover__check-row">
+                        <input
+                          type="checkbox"
+                          checked={selectedDocumentIds.length === 0}
+                          onChange={() => setSelectedDocumentIds([])}
+                        />
+                        <span className="ws-scope-popover__item-name">
+                          All files in {selectedCollectionName}
+                        </span>
+                      </label>
+                      {scopedCollectionDocs.length > 0 && (
+                        <>
+                          <div className="ws-scope-popover__divider" />
+                          {scopedCollectionDocs.map((doc) => {
+                            const checked = selectedDocumentIds.includes(doc.id);
+                            return (
+                              <label key={doc.id} className="ws-scope-popover__check-row">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => {
+                                    setSelectedDocumentIds((prev) =>
+                                      prev.includes(doc.id)
+                                        ? prev.filter((id) => id !== doc.id)
+                                        : [...prev, doc.id],
+                                    );
+                                  }}
+                                />
+                                <span className="ws-scope-popover__item-name">{doc.filename}</span>
+                              </label>
+                            );
+                          })}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           }
           actions={
@@ -713,15 +1054,7 @@ export default function ChatPage() {
               >
                 <Plus size={16} />
               </button>
-              <span className="ws-composer__scope">
-                {includePrivate && includePublic
-                  ? 'Private + Public'
-                  : includePrivate
-                    ? 'Private only'
-                    : includePublic
-                      ? 'Public only'
-                      : 'Select a scope'}
-              </span>
+              <span className="ws-composer__scope">{composerScopeLabel}</span>
             </>
           }
         />

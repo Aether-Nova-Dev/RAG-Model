@@ -120,11 +120,60 @@ async def _live(client, user: User, query: str, **extra):
 
 @pytest.mark.parametrize(
     "body",
-    [{"query": ""}, {"query": "   "}, {"query": "x" * 201}, {"query": "ok", "limit": 0}, {"query": "ok", "limit": 11}],
+    [
+        {"query": ""},
+        {"query": "   "},
+        {"query": "x" * 201},
+        {"query": "ok", "limit": 0},
+        {"query": "ok", "limit": 11},
+        {"query": "ok", "collection_ids": []},
+        {"query": "ok", "document_ids": []},
+    ],
 )
 async def test_invalid_requests_are_rejected(api, async_client, test_user: User, body):
     response = await async_client.post(LIVE, headers=_headers(test_user), json=body)
     assert response.status_code == 422
+
+
+async def test_live_search_collection_and_document_scoping(
+    api, async_client, test_user: User, test_user_2: User, monkeypatch
+):
+    import uuid
+
+    c1 = (await async_client.post("/api/v1/collections", headers=_headers(test_user), json={"name": "Energy"})).json()["id"]
+    c2 = (await async_client.post("/api/v1/collections", headers=_headers(test_user), json={"name": "Ocean"})).json()["id"]
+    empty_col = (await async_client.post("/api/v1/collections", headers=_headers(test_user), json={"name": "Empty"})).json()["id"]
+    foreign_col = (await async_client.post("/api/v1/collections", headers=_headers(test_user_2), json={"name": "Other"})).json()["id"]
+
+    d1 = await _upload(async_client, test_user, b"budget for solar panels", name="solar.txt")
+    d2 = await _upload(async_client, test_user, b"budget for marine ships", name="marine.txt")
+    assert (await async_client.put(f"/api/v1/documents/{d1['id']}", headers=_headers(test_user), data={"collection_id": c1})).status_code == 202
+    assert (await async_client.put(f"/api/v1/documents/{d2['id']}", headers=_headers(test_user), data={"collection_id": c2})).status_code == 202
+
+    # Short keyword mode and hybrid mode both respect collection_ids / document_ids
+    for query in ("bu", "budget"):
+        r_col = await _live(async_client, test_user, query, collection_ids=[c1])
+        assert [h["filename"] for h in r_col["results"]] == ["solar.txt"]
+
+        r_doc = await _live(async_client, test_user, query, document_ids=[d2["id"]])
+        assert [h["filename"] for h in r_doc["results"]] == ["marine.txt"]
+
+        r_inter = await _live(async_client, test_user, query, collection_ids=[c1], document_ids=[d2["id"]])
+        assert r_inter["results"] == []
+
+    # Foreign or missing collection -> 404
+    for bad in (foreign_col, str(uuid.uuid4())):
+        r = await async_client.post(LIVE, headers=_headers(test_user), json={"query": "budget", "collection_ids": [bad]})
+        assert r.status_code == 404
+        assert r.json()["detail"] == "Collection not found"
+
+    # Empty owned collection short-circuits BEFORE embedding
+    async def no_embed(_text):
+        raise AssertionError("embed_query must not be called for empty scoped_document_ids")
+
+    monkeypatch.setattr(live_search_api, "embed_query", no_embed)
+    empty_resp = await _live(async_client, test_user, "budget", collection_ids=[empty_col])
+    assert empty_resp["results"] == []
 
 
 async def test_requires_authentication(api, async_client):

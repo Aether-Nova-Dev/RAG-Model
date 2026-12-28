@@ -1,16 +1,12 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react'
-import {ArrowUpRight, ChevronDown, FileText, History, MessageSquarePlus, SlidersHorizontal} from 'lucide-react'
+import {ArrowUpRight, ChevronDown, FileText, History, Lock, MessageSquarePlus, SlidersHorizontal} from 'lucide-react'
 import AetherMark from './AetherMark'
-import ChatHistory from './ChatHistory'
+import ChatHistory, {type ChatSessionItem} from './ChatHistory'
 import ChatMessage, {type ChatItem} from './ChatMessage'
 import CollectionPicker from './CollectionPicker'
 import SignInCard from './SignInCard'
 import {fileState} from '../lib/file-info'
 import type {RagCollection, RagDocument} from '../lib/rag-api'
-
-export type ChatVisibility = 'all' | 'private' | 'public'
-
-const VISIBILITY_LABELS: Record<ChatVisibility, string> = {all: 'All', private: 'Private', public: 'Public'}
 
 const QUICK_QUESTIONS = [
   'Give me a short summary of my files',
@@ -26,14 +22,13 @@ interface AskPanelProps {
   selectedCollectionId: string
   onSelectCollection: (id: string) => void
   documents: RagDocument[]
-  selectedDocumentId: string
-  onSelectDocument: (id: string) => void
-  visibility: ChatVisibility
-  onVisibility: (value: ChatVisibility) => void
+  selectedDocumentIds: string[]
+  onChangeSelectedDocuments: (ids: string[]) => void
+  isCollectionLocked: boolean
   messages: ChatItem[]
   asking: boolean
   onAsk: (text: string) => void
-  sessions: {id: string; title: string; updatedAt: number}[]
+  sessions: ChatSessionItem[]
   activeSessionId: string | null
   historyOpen: boolean
   onHistory: (open: boolean) => void
@@ -46,7 +41,15 @@ interface AskPanelProps {
 
 /** Ask questions about your files. */
 export default function AskPanel(props: AskPanelProps) {
-  const {messages, asking, collections, selectedCollectionId, documents, selectedDocumentId, visibility} = props
+  const {
+    messages,
+    asking,
+    collections,
+    selectedCollectionId,
+    documents,
+    selectedDocumentIds,
+    isCollectionLocked,
+  } = props
   const [scopeOpen, setScopeOpen] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -75,10 +78,26 @@ export default function AskPanel(props: AskPanelProps) {
     )
   }
 
-  const place =
-    documents.find((d) => d.id === selectedDocumentId)?.filename ??
-    collections.find((c) => c.id === selectedCollectionId)?.name ??
-    'All files'
+  const readyPrivateDocs = documents.filter(
+    (d) => fileState(d) === 'ready' && (d.visibility ?? 'private') === 'private',
+  )
+  const colName = collections.find((c) => c.id === selectedCollectionId)?.name ?? ''
+  const selectedDocs = readyPrivateDocs.filter((d) => selectedDocumentIds.includes(d.id))
+
+  let place = 'All private files'
+  if (selectedCollectionId) {
+    if (selectedDocs.length === 1) {
+      place = selectedDocs[0].filename
+    } else if (selectedDocs.length > 1) {
+      place = `${colName || 'Collection'} · ${selectedDocs.length} files`
+    } else {
+      place = colName || 'Selected collection'
+    }
+  }
+
+  const lockedHint = selectedCollectionId
+    ? `Locked to ${colName || 'this collection'}. Start a new chat to switch collections.`
+    : 'Start a new chat to scope to a collection.'
 
   return (
     <div className="al-ask-page">
@@ -88,9 +107,9 @@ export default function AskPanel(props: AskPanelProps) {
         </button>
         <button type="button" className="al-scope" onClick={() => setScopeOpen((v) => !v)} aria-expanded={scopeOpen} title="Choose where to look for the answer">
           <SlidersHorizontal aria-hidden="true" />
+          {isCollectionLocked && selectedCollectionId && <Lock className="al-scope__lock" aria-hidden="true" />}
           <span>
             Ask in <strong>{place}</strong>
-            {visibility !== 'all' && ` · ${VISIBILITY_LABELS[visibility]}`}
           </span>
           <ChevronDown aria-hidden="true" />
         </button>
@@ -103,35 +122,55 @@ export default function AskPanel(props: AskPanelProps) {
         <div className="al-scope-panel al-rise">
           <CollectionPicker
             label="Collection"
-            emptyLabel="All files"
+            emptyLabel="All private files"
             collections={collections}
             value={selectedCollectionId}
             onChange={props.onSelectCollection}
+            disabled={isCollectionLocked}
+            lockedHint={lockedHint}
           />
-          <div className="al-picker">
-            <span className="al-picker__label">File</span>
-            <label className="al-select">
-              <FileText className="al-select__icon" aria-hidden="true" />
-              <select className="al-field" value={selectedDocumentId} onChange={(e) => props.onSelectDocument(e.target.value)} aria-label="File">
-                <option value="">Every file here</option>
-                {documents
-                  .filter((d) => fileState(d) === 'ready')
-                  .map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.filename}
-                    </option>
-                  ))}
-              </select>
-              <ChevronDown className="al-select__arrow" aria-hidden="true" />
-            </label>
-          </div>
-          <div className="al-switch al-switch--wide" role="radiogroup" aria-label="Which files">
-            {(['all', 'private', 'public'] as const).map((v) => (
-              <button key={v} type="button" role="radio" aria-checked={visibility === v} onClick={() => props.onVisibility(v)}>
-                {VISIBILITY_LABELS[v]}
-              </button>
-            ))}
-          </div>
+          {selectedCollectionId && (
+            <div className="al-picker">
+              <span className="al-picker__label">
+                Files{selectedDocs.length > 0 ? ` (${selectedDocs.length} selected)` : ''}
+              </span>
+              <div className="al-file-list" role="group" aria-label={`Files in ${colName || 'collection'}`}>
+                <label className={selectedDocumentIds.length === 0 ? 'al-file-check is-checked' : 'al-file-check'}>
+                  <input
+                    type="checkbox"
+                    checked={selectedDocumentIds.length === 0}
+                    onChange={() => props.onChangeSelectedDocuments([])}
+                  />
+                  <FileText aria-hidden="true" />
+                  <span>All files in {colName || 'collection'}</span>
+                </label>
+                {readyPrivateDocs.map((d) => {
+                  const checked = selectedDocumentIds.includes(d.id)
+                  return (
+                    <label
+                      key={d.id}
+                      className={checked ? 'al-file-check is-checked' : 'al-file-check'}
+                      title={d.filename}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          if (checked) {
+                            props.onChangeSelectedDocuments(selectedDocumentIds.filter((id) => id !== d.id))
+                          } else {
+                            props.onChangeSelectedDocuments([...selectedDocumentIds, d.id])
+                          }
+                        }}
+                      />
+                      <FileText aria-hidden="true" />
+                      <span>{d.filename}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

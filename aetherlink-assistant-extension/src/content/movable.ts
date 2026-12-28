@@ -2,6 +2,10 @@ const STORAGE_KEY = 'aetherButtonTop'
 const DRAG_START_PX = 5
 const KEY_STEP = 4
 
+export function isExtensionContextValid(): boolean {
+  return typeof chrome !== 'undefined' && Boolean(chrome.runtime?.id)
+}
+
 // Percent of the window height. The button stays clear of the page corners, where sites put their own.
 const clamp = (top: number) => Math.min(88, Math.max(12, top))
 
@@ -15,11 +19,32 @@ export default function makeMovable(container: HTMLElement, button: HTMLElement,
     top = clamp(next)
     container.style.setProperty('--top', `${top}%`)
   }
-  const save = () => void chrome.storage.local.set({[STORAGE_KEY]: top})
+  const save = () => {
+    if (!isExtensionContextValid()) return
+    try {
+      const pending = chrome.storage.local.set({[STORAGE_KEY]: top})
+      if (pending && typeof pending.catch === 'function') {
+        void pending.catch(() => {})
+      }
+    } catch {
+      // Extension context invalidated on a stale tab; ignore.
+    }
+  }
 
-  chrome.storage.local.get(STORAGE_KEY).then((saved) => {
-    if (typeof saved[STORAGE_KEY] === 'number') place(saved[STORAGE_KEY])
-  })
+  if (isExtensionContextValid()) {
+    try {
+      const pending = chrome.storage.local.get(STORAGE_KEY)
+      if (pending && typeof pending.then === 'function') {
+        pending
+          .then((saved) => {
+            if (typeof saved?.[STORAGE_KEY] === 'number') place(saved[STORAGE_KEY])
+          })
+          .catch(() => {})
+      }
+    } catch {
+      // Extension context invalidated; keep default position.
+    }
+  }
 
   button.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return

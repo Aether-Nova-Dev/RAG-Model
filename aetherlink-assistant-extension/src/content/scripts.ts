@@ -26,13 +26,19 @@ function getPageContext(): PageContext {
 
 console.log('[Sidebar content script] loaded on', location.href)
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === 'getPageContext') {
-    const ctx = getPageContext()
-    console.log('[Sidebar content script] getPageContext →', ctx.title)
-    sendResponse(ctx)
+if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
+  try {
+    chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (message?.type === 'getPageContext') {
+        const ctx = getPageContext()
+        console.log('[Sidebar content script] getPageContext →', ctx.title)
+        sendResponse(ctx)
+      }
+    })
+  } catch {
+    // Extension context invalidated; ignore.
   }
-})
+}
 
 /**
  * Extension.js content_script entrypoint. The framework calls this on
@@ -53,7 +59,9 @@ export default function initial() {
   const styleElement = document.createElement('style')
   shadowRoot.appendChild(styleElement)
 
-  fetchCSS().then((css) => (styleElement.textContent = css))
+  fetchCSS()
+    .then((css) => (styleElement.textContent = css))
+    .catch(() => {})
 
   shadowRoot.appendChild(createContentApp())
 

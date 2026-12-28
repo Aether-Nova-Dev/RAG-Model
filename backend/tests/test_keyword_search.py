@@ -159,11 +159,51 @@ async def _search(client, user: User, query: str, **extra):
 
 @pytest.mark.parametrize(
     "body",
-    [{"query": ""}, {"query": "   "}, {"query": "x" * 4001}, {"query": "ok", "top_k": 0}, {"query": "ok", "top_k": 51}],
+    [
+        {"query": ""},
+        {"query": "   "},
+        {"query": "x" * 4001},
+        {"query": "ok", "top_k": 0},
+        {"query": "ok", "top_k": 51},
+        {"query": "ok", "collection_ids": []},
+        {"query": "ok", "document_ids": []},
+    ],
 )
 async def test_invalid_requests_are_rejected(api, async_client, test_user: User, body):
     response = await async_client.post(SEARCH, headers=_headers(test_user), json=body)
     assert response.status_code == 422
+
+
+async def test_keyword_search_collection_and_document_scoping(
+    api, async_client, test_user: User, test_user_2: User, monkeypatch
+):
+    c1 = (await async_client.post("/api/v1/collections", headers=_headers(test_user), json={"name": "Energy"})).json()["id"]
+    c2 = (await async_client.post("/api/v1/collections", headers=_headers(test_user), json={"name": "Ocean"})).json()["id"]
+    empty_col = (await async_client.post("/api/v1/collections", headers=_headers(test_user), json={"name": "Empty"})).json()["id"]
+    foreign_col = (await async_client.post("/api/v1/collections", headers=_headers(test_user_2), json={"name": "Other"})).json()["id"]
+
+    d1 = await _upload(async_client, test_user, b"budget for solar panels", name="solar.txt")
+    d2 = await _upload(async_client, test_user, b"budget for marine ships", name="marine.txt")
+    assert (await async_client.put(f"/api/v1/documents/{d1['id']}", headers=_headers(test_user), data={"collection_id": c1})).status_code == 202
+    assert (await async_client.put(f"/api/v1/documents/{d2['id']}", headers=_headers(test_user), data={"collection_id": c2})).status_code == 202
+
+    assert [h["filename"] for h in (await _search(async_client, test_user, "budget", collection_ids=[c1]))["results"]] == ["solar.txt"]
+    assert [h["filename"] for h in (await _search(async_client, test_user, "budget", document_ids=[d2["id"]]))["results"]] == ["marine.txt"]
+    assert (await _search(async_client, test_user, "budget", collection_ids=[c1], document_ids=[d2["id"]]))["results"] == []
+
+    # Foreign or missing collection -> 404
+    for bad in (foreign_col, str(uuid.uuid4())):
+        r = await async_client.post(SEARCH, headers=_headers(test_user), json={"query": "budget", "collection_ids": [bad]})
+        assert r.status_code == 404
+        assert r.json()["detail"] == "Collection not found"
+
+    # Empty owned collection short-circuits BEFORE loading BM25 index
+    def fail_get_index(*_args, **_kwargs):
+        raise AssertionError("_get_index must not be called for empty scoped_document_ids")
+
+    monkeypatch.setattr(keyword_module, "_get_index", fail_get_index)
+    empty_resp = await _search(async_client, test_user, "budget", collection_ids=[empty_col])
+    assert empty_resp["results"] == []
 
 
 async def test_requires_authentication(api, async_client):
