@@ -63,26 +63,47 @@ export async function getRagConfig() {
   };
 }
 
-export async function syncFromOpenRagTab(): Promise<string | null> {
-  const tabs = await chrome.tabs.query({
-    url: ["http://localhost:3000/*", "http://127.0.0.1:3000/*"],
+/** Open tabs of the web app: the one from Docker and the one from `npm run dev`. */
+const APP_URLS = ["https://localhost/*", "http://localhost:3000/*", "http://127.0.0.1:3000/*"];
+
+export function findAppTabs(): Promise<chrome.tabs.Tab[]> {
+  return chrome.tabs.query({ url: APP_URLS });
+}
+
+/** Reads the login of a tab that was open before the extension was installed or updated. */
+async function readSessionFromTab(tabId: number): Promise<string | null> {
+  const [{ result }] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: () => sessionStorage.getItem("aether.session"),
   });
+  const session = result ? JSON.parse(result) : null;
+  if (!session?.token) return null;
+  await chrome.storage.local.set({
+    ragToken: session.token,
+    ...(session.refreshToken ? { ragRefreshToken: session.refreshToken } : {}),
+    ...(session.user ? { ragUser: session.user } : {}),
+  });
+  return session.token;
+}
+
+export async function syncFromOpenRagTab(): Promise<string | null> {
+  const tabs = await findAppTabs();
   for (const tab of tabs) {
     if (!tab.id) continue;
     try {
       const res = await chrome.tabs.sendMessage(tab.id, { type: "SYNC_RAG_SESSION" });
       if (res?.ragToken) return res.ragToken;
     } catch {
-      // Tab may not have content script loaded yet
+      // The tab does not have our content script yet, so read it directly.
+      const token = await readSessionFromTab(tab.id).catch(() => null);
+      if (token) return token;
     }
   }
   return null;
 }
 
 export async function clearOpenRagTabs(): Promise<void> {
-  const tabs = await chrome.tabs.query({
-    url: ["http://localhost:3000/*", "http://127.0.0.1:3000/*"],
-  });
+  const tabs = await findAppTabs();
   for (const tab of tabs) {
     if (!tab.id) continue;
     try {

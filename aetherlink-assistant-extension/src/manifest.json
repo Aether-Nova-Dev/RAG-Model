@@ -62,7 +62,8 @@
     "http://localhost:8000/*",
     "http://127.0.0.1:8000/*",
     "http://localhost:3000/*",
-    "http://127.0.0.1:3000/*"
+    "http://127.0.0.1:3000/*",
+    "https://localhost/*"
   ],
   "background": {
     "chromium:service_worker": "background.ts",
@@ -83,7 +84,8 @@
     {
       "matches": [
         "http://localhost:3000/*",
-        "http://127.0.0.1:3000/*"
+        "http://127.0.0.1:3000/*",
+        "https://localhost/*"
       ],
       "js": [
         "content/rag-sync.ts"

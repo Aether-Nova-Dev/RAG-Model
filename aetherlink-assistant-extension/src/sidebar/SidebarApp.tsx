@@ -20,6 +20,7 @@ import {
   fetchCourseResources,
   fetchDocuments,
   fetchEnrolledCourses,
+  findAppTabs,
   getMoodleSessionFromActiveTab,
   getRagConfig,
   syncFromOpenRagTab,
@@ -179,6 +180,16 @@ export default function SidebarApp() {
   }, []);
 
   async function handleSignIn() {
+    // Already signed in on the web app? Then connect without asking again.
+    const { token } = await getRagConfig();
+    const synced = await syncFromOpenRagTab();
+    if (synced && synced !== token) return initRag();
+
+    const [appTab] = await findAppTabs();
+    if (appTab?.id && appTab.url) {
+      await chrome.tabs.update(appTab.id, { active: true, url: `${new URL(appTab.url).origin}/login` });
+      return;
+    }
     await chrome.tabs.create({ url: `${frontendUrl}/login` });
   }
 
@@ -362,6 +373,7 @@ export default function SidebarApp() {
 
   // Good news needs no message; only a problem with the connection is shown.
   const needsAttention = isSignedIn && !/^(Connected|Created|Checking)/.test(ragStatus);
+  const loginEnded = /expired/i.test(ragStatus);
 
   return (
     <div className="al-shell">
@@ -380,7 +392,14 @@ export default function SidebarApp() {
         <div className="px-3 pt-3">
           <p className="al-note al-note--error" role="alert">
             <TriangleAlert aria-hidden="true" />
-            {ragStatus}
+            <span className="flex-1">
+              {loginEnded ? "Your login has ended. Sign in again to see your files." : ragStatus}
+            </span>
+            {loginEnded && (
+              <button type="button" className="al-btn al-btn--small al-btn--primary" onClick={handleSignIn}>
+                Sign in
+              </button>
+            )}
           </p>
         </div>
       )}
