@@ -78,7 +78,7 @@ administrators: see §7.
 |---|---|---|
 | Entry point | `backend/app/main.py` | App, CORS, routers, `/` and `/api/health` |
 | Routes | `backend/app/api/v1/` | `auth`, `users`, `admin`, `admin_chroma`, `admin_settings`, `documents`, `collections`, `retrieval`, `keyword_search`, `live_search`, `chat`, `public`, `speech` |
-| Dependencies | `backend/app/api/deps.py` | `CurrentUser`, `AdminUser`, `DbSession`: decode JWT, check blacklist, load user, bind RLS |
+| Dependencies | `backend/app/api/deps.py` | `CurrentUser`, `AdminUser`, `DbSession`: decode JWT, check blacklist and the sign-out-of-all-devices cutoff (FR-118), load user, bind RLS |
 | Core | `backend/app/core/` | `config.py` (settings), `security.py` (JWT), `crypto.py` (AES-256-GCM), `roles.py`, `redis.py`, `celery_app.py` |
 | DB | `backend/app/db/` | `session.py` (async engine as `rag_app`), `rls.py` (transaction-local context), `rls_policies.py` (shared RLS helper), `chroma.py`, `locks.py` (per-user advisory locks) |
 | Models | `backend/app/models/` | 13 tables, see [ERD.md](ERD.md) |
@@ -550,7 +550,7 @@ isolation suite, then the full suite. With `CI=true`, database tests fail instea
 
 | Area | Requirements | Implementation |
 |---|---|---|
-| Accounts | Registration, verification, login, logout | Google sign-in via Firebase (`POST /auth/firebase`, verified email), access + refresh JWT, Redis blacklist on logout |
+| Accounts | Registration, verification, login, logout | Google sign-in via Firebase (`POST /auth/firebase`, verified email), access + refresh JWT, Redis blacklist on logout, sign out of all devices (`POST /auth/logout-all`, FR-118) |
 | Access control | RBAC, document-level access, cross-user isolation | `roles` / `user_roles`, `require_roles`, guest role; RLS on 12 tables; per-user Chroma collections; TC-ISO-01 … 10; admin access documented in [PRIVACY_AND_ACCESS.md](PRIVACY_AND_ACCESS.md) |
 | Encryption | Transport and stored secrets | TLS 1.3 via Caddy; AES-256-GCM for audit-log IP addresses. Documents, chunks and conversations are not encrypted at rest |
 | Documents | Upload, view, download, update, delete, collections | PDF, DOCX, TXT, PNG, JPG up to 1 GB; 1,000 files per selection, 60 per minute with an automatic wait; per-user storage limit (admin-adjustable); safe preview viewer; owner download; `PUT` re-index; cascade delete; `/collections` |

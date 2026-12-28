@@ -25,8 +25,9 @@ with role `admin`. Rules that apply everywhere:
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | POST | `/auth/firebase` | public | `{id_token}` from Firebase Google sign-in → access + refresh JWT. Creates the account on first sign-in (role `user`) |
-| POST | `/auth/refresh` | public, body `{refresh_token}` | Returns a new token pair; blacklisted refresh tokens are refused |
+| POST | `/auth/refresh` | public, body `{refresh_token}` | Returns a new token pair; blacklisted refresh tokens, and refresh tokens issued before a sign-out of all devices, are refused |
 | POST | `/auth/logout` | user, optional body `{refresh_token}` | Blacklists the access (and refresh) token in Redis; fails closed with 503 if Redis is down |
+| POST | `/auth/logout-all` | user, no body | FR-118: signs the caller out of every device, this one included. Stores a per-user cutoff time in Redis; every access and refresh token issued at or before it gets 401. Audit event `auth_signed_out_everywhere`; fails closed with 503 if Redis is down |
 
 ## Users — `api/v1/users.py`
 

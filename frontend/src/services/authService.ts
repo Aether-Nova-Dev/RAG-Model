@@ -103,6 +103,25 @@ export async function logout(): Promise<void> {
   }
 }
 
+// POST /api/v1/auth/logout-all — FR-118: ends the session on every device, this one included.
+// Unlike logout(), a failure is reported: the other devices would still be signed in.
+export async function logoutAllDevices(): Promise<void> {
+  if (!USE_MOCK) {
+    await api.post('/auth/logout-all');
+  }
+  session.clear();
+  if (!USE_MOCK) {
+    try {
+      const auth = getFirebaseAuth();
+      if (auth) {
+        await signOut(auth);
+      }
+    } catch {
+      /* best-effort Firebase client sign-out */
+    }
+  }
+}
+
 export async function getMe(): Promise<User> {
   if (USE_MOCK) return { ...mockUser };
   const { data } = await api.get<User>('/users/me');
