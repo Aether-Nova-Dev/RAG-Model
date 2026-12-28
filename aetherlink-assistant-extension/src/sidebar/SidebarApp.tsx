@@ -1,18 +1,12 @@
 import { useEffect, useState } from "react";
 import TopBar, { type TabId } from "../components/TopBar";
 import {
-  ChevronDown,
-  ChevronRight,
   MessageSquarePlus,
   PanelLeft,
-  Plus,
-  RefreshCw,
   Trash2,
   TriangleAlert,
-  Upload,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
-import { Card } from "../components/ui/card";
 import { ScrollArea } from "../components/ui/scroll-area";
 import ChatInput from "../components/ChatInput";
 import { useLiveVoice } from "../hooks/useLiveVoice";
@@ -20,6 +14,7 @@ import { useTheme } from "../hooks/useTheme";
 import { Volume2, VolumeX, Square } from "lucide-react";
 import ChatMessage from "../components/ChatMessage";
 import { CollectionsPanel } from "../components/CollectionsPanel";
+import CoursesPanel from "../components/CoursesPanel";
 import {
   askRag,
   clearOpenRagTabs,
@@ -61,7 +56,6 @@ export default function SidebarApp() {
   const [selectedCollectionId, setSelectedCollectionId] = useState("");
   const [scopeDocs, setScopeDocs] = useState<RagDocument[]>([]);
   const [selectedDocumentId, setSelectedDocumentId] = useState("");
-  const [newCollectionName, setNewCollectionName] = useState("");
   const [ragStatus, setRagStatus] = useState("Checking RAG session...");
 
   const [moodleBase, setMoodleBase] = useState("");
@@ -210,12 +204,14 @@ export default function SidebarApp() {
     setRagStatus("Signed out of RAG.");
   }
 
-  async function handleCreateCollection() {
-    const name = newCollectionName.trim();
-    if (!name) return;
+  function selectCollection(id: string) {
+    setSelectedCollectionId(id);
+    chrome.storage.local.set({ ragCollectionId: id });
+  }
+
+  async function handleCreateCollection(name: string) {
     try {
       const col = await createRagCollection(name);
-      setNewCollectionName("");
       const cols = await fetchCollections();
       setCollections(cols);
       setSelectedCollectionId(col.id);
@@ -398,132 +394,34 @@ export default function SidebarApp() {
         </div>
       )}
 
-      {isSignedIn && (
-          <div className="flex items-center gap-1.5 px-3 pt-3">
-            <select
-              value={selectedCollectionId}
-              onChange={(e) => {
-                setSelectedCollectionId(e.target.value);
-                chrome.storage.local.set({ ragCollectionId: e.target.value });
-              }}
-              className="h-7 flex-1 rounded-md border border-border bg-background px-2 text-xs"
-            >
-              <option value="">Default (No collection)</option>
-              {collections.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              value={newCollectionName}
-              onChange={(e) => setNewCollectionName(e.target.value)}
-              placeholder="New..."
-              className="h-7 w-24 rounded-md border border-border bg-background px-2 text-xs"
-            />
-            <Button size="icon" variant="secondary" className="h-7 w-7 shrink-0" onClick={handleCreateCollection}>
-              <Plus className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        )}
-
       {/* Main Content */}
       {tab === "courses" ? (
-        <ScrollArea className="flex-1 p-3">
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <Button className="w-full" size="sm" onClick={handleLoadCourses} disabled={loadingCourses}>
-                <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${loadingCourses ? "animate-spin" : ""}`} />
-                {loadingCourses ? "Loading..." : "Load My LMS Courses"}
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">{coursesStatus}</p>
-
-            {courses.map((course) => {
-              const isOpen = !!expandedCourses[course.id];
-              const items = courseResources[course.id] || [];
-              const syncLabel = syncingCourse[course.id] || "Sync All";
-              return (
-                <Card key={course.id} className="p-2.5 space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => toggleCourse(course.id)}
-                      className="flex flex-1 items-start gap-1.5 text-left text-xs font-medium hover:text-primary"
-                    >
-                      {isOpen ? (
-                        <ChevronDown className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      ) : (
-                        <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      )}
-                      <span>{course.fullname}</span>
-                    </button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="h-6 px-2 text-[11px] shrink-0"
-                      onClick={() => handleSyncCourse(course)}
-                    >
-                      <Upload className="mr-1 h-3 w-3" />
-                      {syncLabel}
-                    </Button>
-                  </div>
-
-                  {isOpen && (
-                    <ul className="space-y-1.5 border-t border-border pt-2">
-                      {items.length === 0 ? (
-                        <li className="text-xs text-muted-foreground">No resource links found.</li>
-                      ) : (
-                        items.map((item) => {
-                          const st = resourceStatus[item.url];
-                          return (
-                            <li key={item.url} className="space-y-0.5">
-                              <div className="flex items-center justify-between gap-2 text-xs">
-                                <a
-                                  href={item.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  title={st?.error || item.title}
-                                  className="truncate text-primary hover:underline"
-                                >
-                                  {item.title}
-                                </a>
-                                <Button
-                                  size="sm"
-                                  variant={st?.error ? "destructive" : "outline"}
-                                  className="h-6 px-2 text-[11px] shrink-0"
-                                  title={st?.error}
-                                  disabled={st?.label === "Sending..." || st?.label === "Sent ✓"}
-                                  onClick={() => handleSendResource(item)}
-                                >
-                                  {st?.label || "Send"}
-                                </Button>
-                              </div>
-                              {st?.error && (
-                                <p className="text-[11px] text-destructive leading-tight">{st.error}</p>
-                              )}
-                            </li>
-                          );
-                        })
-                      )}
-                    </ul>
-                  )}
-                </Card>
-              );
-            })}
-          </div>
-        </ScrollArea>
+        <CoursesPanel
+          isSignedIn={isSignedIn}
+          onSignIn={handleSignIn}
+          collections={collections}
+          selectedCollectionId={selectedCollectionId}
+          onSelectCollection={selectCollection}
+          onCreateCollection={handleCreateCollection}
+          courses={courses}
+          status={coursesStatus}
+          loading={loadingCourses}
+          onLoad={handleLoadCourses}
+          expanded={expandedCourses}
+          onToggle={toggleCourse}
+          resources={courseResources}
+          resourceStatus={resourceStatus}
+          syncing={syncingCourse}
+          onSync={handleSyncCourse}
+          onSend={handleSendResource}
+        />
       ) : tab === "collections" ? (
         <ScrollArea className="flex-1 p-3">
           <CollectionsPanel
             isSignedIn={isSignedIn}
             collections={collections}
             selectedCollectionId={selectedCollectionId}
-            onSelectCollection={(id) => {
-              setSelectedCollectionId(id);
-              chrome.storage.local.set({ ragCollectionId: id });
-            }}
+            onSelectCollection={selectCollection}
             onRefreshCollections={async () => {
               const cols = await fetchCollections();
               setCollections(cols);

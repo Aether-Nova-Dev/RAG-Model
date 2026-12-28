@@ -4,6 +4,7 @@ import SidebarApp from './SidebarApp'
 import {applySavedTheme} from '../hooks/useTheme'
 import './styles.css'
 import './top-bar.css'
+import './courses.css'
 
 applySavedTheme()
 
