@@ -8,10 +8,12 @@ export interface RagUser {
 }
 
 export interface RagCollection {
-  id: string;
+  id: string | null;
   name: string;
   document_count?: number;
 }
+
+export type RealRagCollection = RagCollection & { id: string };
 
 export interface RagDocument {
   id: string;
@@ -187,7 +189,7 @@ export async function fetchDocuments(collectionId?: string): Promise<RagDocument
 
 export async function uploadLocalFile(
   file: File,
-  visibility: "private" | "public" = "private",
+  visibility: "private" = "private",
   collectionId?: string,
 ): Promise<"Sent ✓" | "Duplicate"> {
   await checkFile(file, file.name);
@@ -206,27 +208,34 @@ export async function uploadLocalFile(
   return "Sent ✓";
 }
 
+export interface AskRagResult {
+  answer: string;
+  conversationId: string;
+  collectionId: string | null;
+}
+
 export async function askRag(
   query: string,
   options: {
+    conversationId?: string;
     collectionId?: string;
-    documentId?: string;
-    visibility?: "private" | "public" | "all";
+    documentIds?: string[];
     signal?: AbortSignal;
   } = {},
-): Promise<string> {
-  const include_private = options.visibility !== "public";
-  const include_public = options.visibility !== "private";
+): Promise<AskRagResult> {
   const res = await ragFetch("/api/v1/chat/ask", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     signal: options.signal,
     body: JSON.stringify({
       question: query,
-      include_private,
-      include_public,
+      include_private: true,
+      include_public: false,
+      ...(options.conversationId ? { conversation_id: options.conversationId } : {}),
       ...(options.collectionId ? { collection_ids: [options.collectionId] } : {}),
-      ...(options.documentId ? { document_ids: [options.documentId] } : {}),
+      ...(options.documentIds && options.documentIds.length > 0
+        ? { document_ids: options.documentIds }
+        : {}),
     }),
   });
   if (!res.ok) {
@@ -234,7 +243,11 @@ export async function askRag(
     throw new Error(err.detail || `Ask failed (${res.status})`);
   }
   const data = await res.json();
-  return data.answer || JSON.stringify(data);
+  return {
+    answer: data.answer || JSON.stringify(data),
+    conversationId: typeof data.conversation_id === "string" ? data.conversation_id : (options.conversationId ?? ""),
+    collectionId: data.collection_id ?? options.collectionId ?? null,
+  };
 }
 
 export async function getMoodleSessionFromActiveTab(): Promise<{ moodleBase: string; sesskey: string }> {
@@ -484,12 +497,22 @@ export interface BackendConversationSummary {
   id: string;
   title: string;
   updated_at?: string;
+  collection_id?: string | null;
+  collection_name?: string | null;
 }
 
 export interface BackendConversationMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+}
+
+export interface BackendConversationDetail {
+  id: string;
+  title: string;
+  collection_id?: string | null;
+  collection_name?: string | null;
+  messages: BackendConversationMessage[];
 }
 
 export async function fetchConversations(): Promise<BackendConversationSummary[]> {
@@ -499,13 +522,27 @@ export async function fetchConversations(): Promise<BackendConversationSummary[]
   return Array.isArray(data) ? data : [];
 }
 
+export async function fetchConversationDetail(
+  conversationId: string,
+): Promise<BackendConversationDetail | null> {
+  const res = await ragFetch(`/api/v1/chat/conversations/${conversationId}`);
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (!data || typeof data.id !== "string") return null;
+  return {
+    id: data.id,
+    title: data.title || "Untitled chat",
+    collection_id: data.collection_id ?? null,
+    collection_name: data.collection_name ?? null,
+    messages: Array.isArray(data.messages) ? data.messages : [],
+  };
+}
+
 export async function fetchConversationMessages(
   conversationId: string,
 ): Promise<BackendConversationMessage[]> {
-  const res = await ragFetch(`/api/v1/chat/conversations/${conversationId}`);
-  if (!res.ok) return [];
-  const data = await res.json();
-  return Array.isArray(data?.messages) ? data.messages : [];
+  const detail = await fetchConversationDetail(conversationId);
+  return detail?.messages ?? [];
 }
 
 export async function deleteBackendConversation(conversationId: string): Promise<boolean> {

@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import {Check, ChevronDown, FolderOpen, FolderPlus, X} from 'lucide-react'
+import {Check, ChevronDown, FolderOpen, FolderPlus, Lock, X} from 'lucide-react'
 import type {RagCollection} from '../lib/rag-api'
 
 interface CollectionPickerProps {
@@ -11,10 +11,21 @@ interface CollectionPickerProps {
   onChange: (id: string) => void
   /** Leave out to only choose, not create. */
   onCreate?: (name: string) => Promise<void>
+  disabled?: boolean
+  lockedHint?: string
 }
 
 /** Choose a collection, or make a new one in the same place. */
-export default function CollectionPicker({label, emptyLabel, collections, value, onChange, onCreate}: CollectionPickerProps) {
+export default function CollectionPicker({
+  label,
+  emptyLabel,
+  collections,
+  value,
+  onChange,
+  onCreate,
+  disabled = false,
+  lockedHint,
+}: CollectionPickerProps) {
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [saving, setSaving] = useState(false)
@@ -29,7 +40,7 @@ export default function CollectionPicker({label, emptyLabel, collections, value,
     setCreating(false)
   }
 
-  if (creating) {
+  if (creating && !disabled) {
     return (
       <form className="al-picker" onSubmit={submit}>
         <span className="al-picker__label">New collection</span>
@@ -57,28 +68,41 @@ export default function CollectionPicker({label, emptyLabel, collections, value,
     )
   }
 
+  const validCollections = collections.filter((c): c is RagCollection & {id: string} => Boolean(c.id))
+
   return (
     <div className="al-picker">
       <span className="al-picker__label">{label}</span>
       <div className="al-picker__row">
-        <label className="al-select">
-          <FolderOpen className="al-select__icon" aria-hidden="true" />
-          <select className="al-field" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+        <label className={disabled ? 'al-select is-disabled' : 'al-select'} title={disabled ? lockedHint : undefined}>
+          {disabled ? (
+            <Lock className="al-select__icon" aria-hidden="true" />
+          ) : (
+            <FolderOpen className="al-select__icon" aria-hidden="true" />
+          )}
+          <select
+            className="al-field"
+            value={value}
+            disabled={disabled}
+            onChange={(e) => onChange(e.target.value)}
+            aria-label={label}
+          >
             <option value="">{emptyLabel}</option>
-            {collections.map((c) => (
+            {validCollections.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
           </select>
-          <ChevronDown className="al-select__arrow" aria-hidden="true" />
+          {!disabled && <ChevronDown className="al-select__arrow" aria-hidden="true" />}
         </label>
-        {onCreate && (
+        {onCreate && !disabled && (
           <button type="button" className="al-icon-btn al-picker__new" onClick={() => setCreating(true)} title="New collection" aria-label="New collection">
             <FolderPlus aria-hidden="true" />
           </button>
         )}
       </div>
+      {disabled && lockedHint && <p className="al-picker__hint">{lockedHint}</p>}
     </div>
   )
 }

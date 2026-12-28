@@ -1,9 +1,17 @@
 import {useEffect, useState} from 'react'
-import {MessageSquare, MessageSquarePlus, Trash2, X} from 'lucide-react'
+import {ChevronDown, FolderOpen, MessageSquare, MessageSquarePlus, Trash2, X} from 'lucide-react'
 import {timeAgo} from '../lib/file-info'
 
+export interface ChatSessionItem {
+  id: string
+  title: string
+  updatedAt: number
+  collectionId?: string | null
+  collectionName?: string | null
+}
+
 interface ChatHistoryProps {
-  sessions: {id: string; title: string; updatedAt: number}[]
+  sessions: ChatSessionItem[]
   activeId: string | null
   onSelect: (id: string) => void
   onNew: () => void
@@ -14,6 +22,7 @@ interface ChatHistoryProps {
 /** Your earlier chats, in a drawer over the chat. */
 export default function ChatHistory({sessions, activeId, onSelect, onNew, onDelete, onClose}: ChatHistoryProps) {
   const [deleting, setDeleting] = useState<string | null>(null)
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -22,6 +31,69 @@ export default function ChatHistory({sessions, activeId, onSelect, onNew, onDele
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  const groupMap = new Map<string, {id: string; name: string; items: ChatSessionItem[]}>()
+  const general: ChatSessionItem[] = []
+
+  for (const s of sessions) {
+    if (s.collectionId) {
+      const existing = groupMap.get(s.collectionId)
+      if (existing) {
+        existing.items.push(s)
+      } else {
+        groupMap.set(s.collectionId, {
+          id: s.collectionId,
+          name: s.collectionName || 'Collection',
+          items: [s],
+        })
+      }
+    } else {
+      general.push(s)
+    }
+  }
+  const groups = Array.from(groupMap.values())
+
+  function toggleGroup(id: string) {
+    setCollapsed((prev) => ({...prev, [id]: !prev[id]}))
+  }
+
+  function renderItem(s: ChatSessionItem) {
+    if (deleting === s.id) {
+      return (
+        <li key={s.id} className="al-drawer__ask">
+          <span>Delete this chat?</span>
+          <button type="button" className="al-btn al-btn--small" onClick={() => setDeleting(null)}>
+            Keep
+          </button>
+          <button
+            type="button"
+            className="al-btn al-btn--small al-btn--danger"
+            onClick={() => {
+              setDeleting(null)
+              onDelete(s.id)
+            }}
+          >
+            Delete
+          </button>
+        </li>
+      )
+    }
+
+    return (
+      <li key={s.id} className={s.id === activeId ? 'al-drawer__item is-active' : 'al-drawer__item'}>
+        <button type="button" className="al-drawer__open" onClick={() => onSelect(s.id)} title={s.title}>
+          <MessageSquare aria-hidden="true" />
+          <span>
+            <strong>{s.title}</strong>
+            <small>{timeAgo(new Date(s.updatedAt).toISOString())}</small>
+          </span>
+        </button>
+        <button type="button" className="al-icon-btn al-icon-btn--danger" onClick={() => setDeleting(s.id)} title="Delete chat" aria-label={`Delete chat: ${s.title}`}>
+          <Trash2 aria-hidden="true" />
+        </button>
+      </li>
+    )
+  }
 
   return (
     <div className="al-drawer">
@@ -40,41 +112,40 @@ export default function ChatHistory({sessions, activeId, onSelect, onNew, onDele
         {sessions.length === 0 ? (
           <p className="al-drawer__empty">No saved chats yet.</p>
         ) : (
-          <ul className="al-drawer__list">
-            {sessions.map((s) =>
-              deleting === s.id ? (
-                <li key={s.id} className="al-drawer__ask">
-                  <span>Delete this chat?</span>
-                  <button type="button" className="al-btn al-btn--small" onClick={() => setDeleting(null)}>
-                    Keep
-                  </button>
+          <div className="al-drawer__list">
+            {groups.map((group) => {
+              const isCollapsed = Boolean(collapsed[group.id])
+              return (
+                <section key={group.id} className="al-drawer__group">
                   <button
                     type="button"
-                    className="al-btn al-btn--small al-btn--danger"
-                    onClick={() => {
-                      setDeleting(null)
-                      onDelete(s.id)
-                    }}
+                    className="al-drawer__group-head"
+                    onClick={() => toggleGroup(group.id)}
+                    aria-expanded={!isCollapsed}
                   >
-                    Delete
-                  </button>
-                </li>
-              ) : (
-                <li key={s.id} className={s.id === activeId ? 'al-drawer__item is-active' : 'al-drawer__item'}>
-                  <button type="button" className="al-drawer__open" onClick={() => onSelect(s.id)} title={s.title}>
-                    <MessageSquare aria-hidden="true" />
-                    <span>
-                      <strong>{s.title}</strong>
-                      <small>{timeAgo(new Date(s.updatedAt).toISOString())}</small>
+                    <ChevronDown
+                      className={isCollapsed ? 'al-drawer__chevron is-collapsed' : 'al-drawer__chevron'}
+                      aria-hidden="true"
+                    />
+                    <FolderOpen aria-hidden="true" />
+                    <span className="al-drawer__group-name" title={group.name}>
+                      {group.name}
                     </span>
+                    <small className="al-count">{group.items.length}</small>
                   </button>
-                  <button type="button" className="al-icon-btn al-icon-btn--danger" onClick={() => setDeleting(s.id)} title="Delete chat" aria-label={`Delete chat: ${s.title}`}>
-                    <Trash2 aria-hidden="true" />
-                  </button>
-                </li>
-              ),
+                  {!isCollapsed && (
+                    <ul className="al-drawer__group-list">{group.items.map(renderItem)}</ul>
+                  )}
+                </section>
+              )
+            })}
+            {general.length > 0 && (
+              <section className="al-drawer__group">
+                {groups.length > 0 && <div className="al-drawer__section-label">General</div>}
+                <ul className="al-drawer__group-list">{general.map(renderItem)}</ul>
+              </section>
             )}
-          </ul>
+          </div>
         )}
       </aside>
     </div>
