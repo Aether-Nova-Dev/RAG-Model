@@ -6,6 +6,7 @@ import './styles.css'
 import './top-bar.css'
 import './courses.css'
 import './documents.css'
+import './ask.css'
 
 applySavedTheme()
 

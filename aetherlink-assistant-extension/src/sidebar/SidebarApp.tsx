@@ -1,18 +1,11 @@
 import { useEffect, useState } from "react";
 import TopBar, { type TabId } from "../components/TopBar";
-import {
-  MessageSquarePlus,
-  PanelLeft,
-  Trash2,
-  TriangleAlert,
-} from "lucide-react";
-import { Button } from "../components/ui/button";
-import { ScrollArea } from "../components/ui/scroll-area";
 import ChatInput from "../components/ChatInput";
 import { useLiveVoice } from "../hooks/useLiveVoice";
 import { useTheme } from "../hooks/useTheme";
-import { Volume2, VolumeX, Square } from "lucide-react";
-import ChatMessage from "../components/ChatMessage";
+import { TriangleAlert, Volume2, VolumeX, Square } from "lucide-react";
+import AskPanel, { type ChatVisibility } from "../components/AskPanel";
+import type { ChatItem } from "../components/ChatMessage";
 import { CollectionsPanel } from "../components/CollectionsPanel";
 import CoursesPanel from "../components/CoursesPanel";
 import {
@@ -38,16 +31,10 @@ import {
   type RagUser,
 } from "../lib/rag-api";
 
-interface ChatItem {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-}
-
 export default function SidebarApp() {
   const { theme, toggle: toggleTheme } = useTheme();
   const [tab, setTab] = useState<TabId>("courses");
-  const [chatVisibility, setChatVisibility] = useState<"all" | "private" | "public">("all");
+  const [chatVisibility, setChatVisibility] = useState<ChatVisibility>("all");
 
   const [isSignedIn, setIsSignedIn] = useState(false);
   const [user, setUser] = useState<RagUser | null>(null);
@@ -76,14 +63,14 @@ export default function SidebarApp() {
   useEffect(() => {
     if (!isSignedIn) {
       setScopeDocs([]);
-      setSelectedDocumentId("");
       return;
     }
-    setSelectedDocumentId("");
     fetchDocuments(selectedCollectionId || undefined)
       .then((docs) => setScopeDocs(docs))
       .catch(() => setScopeDocs([]));
-  }, [isSignedIn, selectedCollectionId]);
+  }, [isSignedIn, selectedCollectionId, tab]); // the tab, so new files are in the list too
+
+  useEffect(() => setSelectedDocumentId(""), [isSignedIn, selectedCollectionId]);
 
   useEffect(() => {
     if (!isSignedIn) return;
@@ -341,7 +328,7 @@ export default function SidebarApp() {
       setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "assistant", content: answer }]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Ask failed";
-      setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "assistant", content: `Error: ${msg}` }]);
+      setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: "assistant", kind: "error", content: msg }]);
     } finally {
       setAsking(false);
     }
@@ -349,24 +336,25 @@ export default function SidebarApp() {
 
   async function handleChatUpload(file: File) {
     const vis = chatVisibility === "public" ? "public" : "private";
-    setMessages((prev) => [
-      ...prev,
-      { id: crypto.randomUUID(), role: "user", content: `Uploading ${file.name} (${vis})...` },
-    ]);
+    const id = crypto.randomUUID();
+    // One line for the file: first "Uploading", then the result in the same place.
+    const show = (kind: ChatItem["kind"], content: string) =>
+      setMessages((prev) => [...prev.filter((m) => m.id !== id), { id, role: "assistant", kind, content }]);
+
+    show("busy", `Uploading ${file.name} (${vis})…`);
     try {
       const res = await uploadLocalFile(file, vis, selectedCollectionId || undefined);
-      setMessages((prev) => [
-        ...prev,
-        { id: crypto.randomUUID(), role: "assistant", content: `${file.name}: ${res}` },
-      ]);
+      show(
+        "file",
+        res === "Duplicate"
+          ? `You already have ${file.name}.`
+          : `${file.name} was uploaded. You can ask about it when it is ready.`,
+      );
       const cols = await fetchCollections();
       setCollections(cols);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Upload failed";
-      setMessages((prev) => [
-        ...prev,
-        { id: crypto.randomUUID(), role: "assistant", content: `Upload error: ${msg}` },
-      ]);
+      show("error", `${file.name} could not be uploaded. ${msg}`);
     }
   }
 
@@ -427,165 +415,75 @@ export default function SidebarApp() {
           onRefreshCollections={async () => setCollections(await fetchCollections())}
         />
       ) : (
-        <div className="relative flex flex-1 flex-col overflow-hidden">
-          {historyOpen && (
+        <AskPanel
+          isSignedIn={isSignedIn}
+          onSignIn={handleSignIn}
+          firstName={user?.full_name?.trim().split(" ")[0] ?? ""}
+          collections={collections}
+          selectedCollectionId={selectedCollectionId}
+          onSelectCollection={selectCollection}
+          documents={scopeDocs}
+          selectedDocumentId={selectedDocumentId}
+          onSelectDocument={setSelectedDocumentId}
+          visibility={chatVisibility}
+          onVisibility={setChatVisibility}
+          messages={messages}
+          asking={asking}
+          onAsk={handleAsk}
+          sessions={sessions}
+          activeSessionId={activeSessionId}
+          historyOpen={historyOpen}
+          onHistory={setHistoryOpen}
+          onSelectSession={selectSession}
+          onNewChat={startNewChat}
+          onDeleteSession={deleteSession}
+          composer={
             <>
-              <div
-                className="absolute inset-0 z-20 bg-black/40"
-                onClick={() => setHistoryOpen(false)}
-              />
-              <div className="absolute inset-y-0 left-0 z-30 flex w-60 flex-col border-r border-border bg-background shadow-lg">
-                <div className="flex items-center justify-between border-b border-border px-3 py-2">
-                  <span className="text-xs font-semibold">Chat History</span>
-                  <button
-                    type="button"
-                    onClick={startNewChat}
-                    title="New chat"
-                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium hover:bg-muted"
-                  >
-                    <MessageSquarePlus className="size-3.5" />
-                    New
-                  </button>
-                </div>
-                <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
-                  {sessions.length === 0 ? (
-                    <p className="px-2 py-4 text-center text-[11px] text-muted-foreground">
-                      No saved chats yet.
-                    </p>
-                  ) : (
-                    sessions.map((s) => (
-                      <div
-                        key={s.id}
-                        className={`group flex items-center justify-between rounded-md px-2 py-1.5 text-xs cursor-pointer ${
-                          s.id === activeSessionId ? "bg-muted font-medium" : "hover:bg-muted/60"
-                        }`}
-                        onClick={() => selectSession(s.id)}
-                      >
-                        <span className="truncate flex-1">{s.title}</span>
+                {liveVoice.state !== "idle" && (
+                  <div className="mx-3 mb-1 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium capitalize text-foreground">
+                        Live Voice: {liveVoice.state}
+                      </span>
+                      <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            deleteSession(s.id);
-                          }}
-                          title="Delete chat"
-                          className="ml-1 hidden rounded p-0.5 text-muted-foreground hover:text-red-500 group-hover:inline-flex"
+                          onClick={liveVoice.toggleMute}
+                          className="p-1 rounded hover:bg-muted"
+                          title={liveVoice.muted ? "Unmute" : "Mute"}
                         >
-                          <Trash2 className="size-3" />
+                          {liveVoice.muted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={liveVoice.stop}
+                          className="p-1 rounded text-red-500 hover:bg-muted"
+                          title="Stop Live Voice"
+                        >
+                          <Square className="size-3.5 fill-current" />
                         </button>
                       </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            </>
-          )}
-          <div className="flex items-center justify-between border-b border-border px-3 py-1.5 text-[11px]">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setHistoryOpen((v) => !v)}
-                title="Chat history"
-                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <PanelLeft className="size-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={startNewChat}
-                title="New chat"
-                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <MessageSquarePlus className="size-3.5" />
-              </button>
-              <span className="text-muted-foreground ml-1">Scope:</span>
-              <select
-                value={selectedDocumentId}
-                onChange={(e) => setSelectedDocumentId(e.target.value)}
-                title="Choose whole collection or a specific file"
-                className="max-w-[140px] truncate rounded border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium text-foreground focus:outline-none"
-              >
-                <option value="">
-                  {collections.find((c) => c.id === selectedCollectionId)?.name || "All files"}
-                </option>
-                {scopeDocs.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.filename}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex items-center gap-1">
-              {(["all", "private", "public"] as const).map((v) => (
-                <Button
-                  key={v}
-                  size="sm"
-                  variant={chatVisibility === v ? "default" : "ghost"}
-                  className="h-5 px-2 text-[11px] capitalize"
-                  onClick={() => setChatVisibility(v)}
-                >
-                  {v}
-                </Button>
-              ))}
-            </div>
-          </div>
-          <ScrollArea className="flex-1 p-3">
-            <div className="space-y-3">
-              {messages.length === 0 && (
-                <p className="text-center text-xs text-muted-foreground py-8">
-                  Ask anything about your synced course materials.
-                </p>
-              )}
-              {messages.map((m) => (
-                <ChatMessage key={m.id} message={m} />
-              ))}
-            </div>
-          </ScrollArea>
-          <div className="border-t border-border p-2">
-            {liveVoice.state !== "idle" && (
-              <div className="mx-3 mb-1 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs flex flex-col gap-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium capitalize text-foreground">
-                    Live Voice: {liveVoice.state}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={liveVoice.toggleMute}
-                      className="p-1 rounded hover:bg-muted"
-                      title={liveVoice.muted ? "Unmute" : "Mute"}
-                    >
-                      {liveVoice.muted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={liveVoice.stop}
-                      className="p-1 rounded text-red-500 hover:bg-muted"
-                      title="Stop Live Voice"
-                    >
-                      <Square className="size-3.5 fill-current" />
-                    </button>
+                    </div>
+                    {liveVoice.youText && (
+                      <p className="text-muted-foreground truncate">You: {liveVoice.youText}</p>
+                    )}
+                    {liveVoice.replyText && (
+                      <p className="text-foreground line-clamp-2">{liveVoice.replyText}</p>
+                    )}
+                    {liveVoice.notice && (
+                      <p className="text-red-500">{liveVoice.notice.message}</p>
+                    )}
                   </div>
-                </div>
-                {liveVoice.youText && (
-                  <p className="text-muted-foreground truncate">You: {liveVoice.youText}</p>
                 )}
-                {liveVoice.replyText && (
-                  <p className="text-foreground line-clamp-2">{liveVoice.replyText}</p>
-                )}
-                {liveVoice.notice && (
-                  <p className="text-red-500">{liveVoice.notice.message}</p>
-                )}
-              </div>
-            )}
-            <ChatInput
-              onSend={handleAsk}
-              onUploadFile={handleChatUpload}
-              onStartLiveVoice={liveVoice.start}
-              disabled={asking || liveVoice.state !== "idle"}
-            />
-          </div>
-        </div>
+                <ChatInput
+                  onSend={handleAsk}
+                  onUploadFile={handleChatUpload}
+                  onStartLiveVoice={liveVoice.start}
+                  disabled={asking || liveVoice.state !== "idle"}
+                />
+            </>
+          }
+        />
       )}
     </div>
   );

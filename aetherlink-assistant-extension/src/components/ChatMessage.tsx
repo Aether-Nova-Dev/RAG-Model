@@ -1,77 +1,67 @@
 import {lazy, Suspense, useState} from 'react'
-import {Check, Copy, Volume2} from 'lucide-react'
+import {Check, Copy, FileCheck, Loader2, TriangleAlert} from 'lucide-react'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import 'katex/dist/katex.min.css'
-import type {Message} from '../lib/client'
 import AetherMark from './AetherMark'
 
 const ReactMarkdown = lazy(() => import('react-markdown'))
 
-interface ChatMessageProps {
-  message: Message
-  onSpeak?: (text: string) => void
+export interface ChatItem {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  /** Problems and file news look different from an answer. */
+  kind?: 'error' | 'file' | 'busy'
 }
 
-export default function ChatMessage({message, onSpeak}: ChatMessageProps) {
-  const isUser = message.role === 'user'
+/** One message: your question on the right, the answer as easy to read text. */
+export default function ChatMessage({message}: {message: ChatItem}) {
   const [copied, setCopied] = useState(false)
 
-  function handleCopy() {
+  if (message.kind) {
+    const isError = message.kind === 'error'
+    return (
+      <p className={isError ? 'al-note al-note--error al-rise' : 'al-note al-rise'} role={isError ? 'alert' : 'status'}>
+        {isError ? (
+          <TriangleAlert aria-hidden="true" />
+        ) : message.kind === 'busy' ? (
+          <Loader2 className="al-spin" aria-hidden="true" />
+        ) : (
+          <FileCheck className="al-ok" aria-hidden="true" />
+        )}
+        {message.content}
+      </p>
+    )
+  }
+
+  if (message.role === 'user') {
+    return <p className="al-msg-you al-rise">{message.content}</p>
+  }
+
+  function copy() {
     navigator.clipboard.writeText(message.content).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     })
   }
 
-  if (isUser) {
-    return (
-      <div className="flex justify-end px-3 py-1.5">
-        <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3.5 py-2 text-sm leading-relaxed text-primary-foreground shadow-xs">
-          <p className="whitespace-pre-wrap break-words">{message.content}</p>
-        </div>
-      </div>
-    )
-  }
-
   return (
-    <div className="group flex flex-col gap-1.5 px-3 py-2.5">
-      <div className="flex items-start gap-2.5">
-        <AetherMark size={26} />
-        <div className="min-w-0 flex-1 text-sm leading-relaxed text-foreground">
-          <div className="prose prose-sm dark:prose-invert max-w-none break-words [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/70 [&_pre]:p-2.5 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_ul]:my-1.5 [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:my-0.5 [&_p]:my-1.5">
-            <Suspense
-              fallback={
-                <p className="whitespace-pre-wrap">{message.content}</p>
-              }
-            >
-              <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
-                {message.content}
-              </ReactMarkdown>
-            </Suspense>
-          </div>
-          <div className="mt-1.5 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-            <button
-              type="button"
-              onClick={handleCopy}
-              title="Copy response"
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              {copied ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
-            </button>
-            {onSpeak && (
-              <button
-                type="button"
-                onClick={() => onSpeak(message.content)}
-                title="Read aloud"
-                className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <Volume2 className="size-3.5" />
-              </button>
-            )}
-          </div>
+    <article className="al-msg al-rise">
+      <AetherMark size={26} />
+      <div className="al-msg__body">
+        <div className="al-md">
+          <Suspense fallback={<p>{message.content}</p>}>
+            <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+              {message.content}
+            </ReactMarkdown>
+          </Suspense>
         </div>
+        <button type="button" className="al-msg__copy" onClick={copy}>
+          {copied ? <Check className="al-ok" aria-hidden="true" /> : <Copy aria-hidden="true" />}
+          {copied ? 'Copied' : 'Copy'}
+        </button>
       </div>
-    </div>
+    </article>
   )
 }
