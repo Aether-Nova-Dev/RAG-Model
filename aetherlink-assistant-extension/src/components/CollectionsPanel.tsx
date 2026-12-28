@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from 'react'
 import {Check, FileSearch, FolderPlus, Info, Loader2, Pencil, RefreshCw, Search, Trash2, TriangleAlert, Upload, X} from 'lucide-react'
 import DocumentCard from './DocumentCard'
 import SignInCard from './SignInCard'
+import {ACCEPTED_FILES} from '../lib/file-check'
 import {fileState, formatBytes} from '../lib/file-info'
 import {
   deleteCollection,
@@ -199,7 +200,7 @@ export function CollectionsPanel({
       </div>
 
       <div className="al-upload">
-        <input ref={fileInput} type="file" hidden onChange={upload} />
+        <input ref={fileInput} type="file" accept={ACCEPTED_FILES} hidden onChange={upload} />
         <button type="button" className="al-btn al-btn--primary" onClick={() => fileInput.current?.click()} disabled={!!uploading}>
           {uploading ? <Loader2 className="al-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
           {uploading ? 'Uploading…' : 'Upload a file'}

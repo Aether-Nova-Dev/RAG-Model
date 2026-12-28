@@ -3,6 +3,7 @@ import TopBar, { type TabId } from "../components/TopBar";
 import ChatInput from "../components/ChatInput";
 import LiveVoiceBar from "../components/LiveVoiceBar";
 import { useLiveVoice } from "../hooks/useLiveVoice";
+import { UnsupportedFileError } from "../lib/file-check";
 import { useTheme } from "../hooks/useTheme";
 import { TriangleAlert } from "lucide-react";
 import AskPanel, { type ChatVisibility } from "../components/AskPanel";
@@ -251,17 +252,21 @@ export default function SidebarApp() {
     }
   }
 
-  async function handleSendResource(item: MoodleResource, collectionIdOverride?: string): Promise<boolean> {
+  async function handleSendResource(item: MoodleResource, collectionIdOverride?: string): Promise<"sent" | "skipped" | "failed"> {
     const targetCollectionId = collectionIdOverride ?? selectedCollectionId;
     setResourceStatus((prev) => ({ ...prev, [item.url]: { label: "Sending..." } }));
     try {
       const result = await uploadMoodleResource(item, targetCollectionId);
       setResourceStatus((prev) => ({ ...prev, [item.url]: { label: result } }));
-      return true;
+      return "sent";
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Upload failed";
-      setResourceStatus((prev) => ({ ...prev, [item.url]: { label: "Retry", error: msg } }));
-      return false;
+      const skipped = err instanceof UnsupportedFileError;
+      setResourceStatus((prev) => ({
+        ...prev,
+        [item.url]: { label: skipped ? "Not supported" : "Retry", error: msg },
+      }));
+      return skipped ? "skipped" : "failed";
     }
   }
 
@@ -284,13 +289,19 @@ export default function SidebarApp() {
       await chrome.storage.local.set({ ragCollectionId: col.id });
 
       let failCount = 0;
+      let skipCount = 0;
       for (let i = 0; i < items.length; i++) {
         const currentLabel = resourceStatus[items[i].url]?.label;
         if (currentLabel === "Sent ✓" || currentLabel === "Duplicate") continue;
+        if (currentLabel === "Not supported") {
+          skipCount++;
+          continue;
+        }
 
         setSyncingCourse((prev) => ({ ...prev, [course.id]: `Syncing ${i + 1}/${items.length}` }));
-        const ok = await handleSendResource(items[i], col.id);
-        if (!ok) failCount++;
+        const result = await handleSendResource(items[i], col.id);
+        if (result === "failed") failCount++;
+        if (result === "skipped") skipCount++;
 
         if (i < items.length - 1) {
           await new Promise((r) => setTimeout(r, 1500));
@@ -301,7 +312,7 @@ export default function SidebarApp() {
         setSyncingCourse((prev) => ({ ...prev, [course.id]: `${failCount} failed` }));
         setCoursesStatus(`Sync finished with ${failCount} error(s). Check the red messages below.`);
       } else {
-        setSyncingCourse((prev) => ({ ...prev, [course.id]: "Synced ✓" }));
+        setSyncingCourse((prev) => ({ ...prev, [course.id]: skipCount > 0 ? `${skipCount} skipped` : "Synced ✓" }));
       }
     } catch (err) {
       setSyncingCourse((prev) => ({ ...prev, [course.id]: "Retry" }));

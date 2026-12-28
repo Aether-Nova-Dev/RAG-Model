@@ -108,7 +108,8 @@ function CourseCard({
   const sync = syncing[course.id]
   const step = sync?.match(/^Syncing (\d+)\/(\d+)$/)
   const isBusy = sync === 'Fetching...' || !!step
-  const isDone = sync === 'Synced ✓'
+  const skipped = sync?.match(/^(\d+) skipped$/)?.[1]
+  const isDone = sync === 'Synced ✓' || !!skipped
   const failed = sync === 'Retry' || /failed$/.test(sync ?? '')
 
   return (
@@ -129,11 +130,11 @@ function CourseCard({
           title={isSignedIn ? 'Send every file of this course to its own collection' : 'Sign in first'}
         >
           {isBusy ? <Loader2 className="al-spin" aria-hidden="true" /> : isDone ? <Check className="al-ok" aria-hidden="true" /> : <UploadCloud aria-hidden="true" />}
-          {isBusy ? 'Sending' : isDone ? 'All sent' : failed ? 'Try again' : 'Send all'}
+          {isBusy ? 'Sending' : skipped ? 'Done' : isDone ? 'All sent' : failed ? 'Try again' : 'Send all'}
         </button>
       </div>
 
-      {sync && (isBusy || failed || sync === 'No files') && (
+      {sync && (isBusy || failed || skipped || sync === 'No files') && (
         <div className="al-course__progress" role="status">
           {step && (
             <span className="al-progress" aria-hidden="true">
@@ -145,6 +146,8 @@ function CourseCard({
               ? `File ${step[1]} of ${step[2]}`
               : sync === 'Fetching...'
                 ? 'Looking for files…'
+                : skipped
+                  ? `${skipped === '1' ? '1 file was' : `${skipped} files were`} skipped. Only PDF, DOCX, TXT, PNG and JPG files can be read.`
                 : sync === 'No files'
                   ? 'This course has no files yet.'
                   : sync === 'Retry'
@@ -168,6 +171,7 @@ function CourseCard({
               const sent = state?.label === 'Sent ✓'
               const same = state?.label === 'Duplicate'
               const sending = state?.label === 'Sending...'
+              const unsupported = state?.label === 'Not supported'
               return (
                 <li key={item.url} className="al-files__item">
                   <div className="al-files__row">
@@ -180,6 +184,8 @@ function CourseCard({
                         <Check aria-hidden="true" />
                         {sent ? 'Sent' : 'Already added'}
                       </span>
+                    ) : unsupported ? (
+                      <span className="al-files__skipped">Skipped</span>
                     ) : (
                       <button
                         type="button"
@@ -193,7 +199,7 @@ function CourseCard({
                       </button>
                     )}
                   </div>
-                  {state?.error && <p className="al-bad">{state.error}</p>}
+                  {state?.error && <p className={unsupported ? 'al-files__why' : 'al-bad'}>{state.error}</p>}
                 </li>
               )
             })

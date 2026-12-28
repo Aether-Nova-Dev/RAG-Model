@@ -193,7 +193,8 @@
   background: var(--hover);
 }
 
-.al-files__item .al-bad {
+.al-files__item .al-bad,
+.al-files__item .al-files__why {
   padding: 3px 0 2px 23px;
   font-size: 11.5px;
   line-height: 1.45;
@@ -236,6 +237,16 @@
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.al-files__skipped {
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.al-files__item .al-files__why {
+  color: var(--muted-foreground);
 }
 
 .al-files__done svg {

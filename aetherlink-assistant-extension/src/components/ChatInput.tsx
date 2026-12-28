@@ -1,5 +1,6 @@
 import {useState, useRef, useEffect} from 'react'
 import {ArrowUp, AudioLines, Loader2, Mic, Plus, Square, TriangleAlert} from 'lucide-react'
+import {ACCEPTED_FILES} from '../lib/file-check'
 import {useVoiceRecorder} from '../hooks/useVoiceRecorder'
 
 interface ChatInputProps {
@@ -78,6 +79,7 @@ export default function ChatInput({onSend, onUploadFile, onStartLiveVoice, disab
             <input
               ref={fileRef}
               type="file"
+              accept={ACCEPTED_FILES}
               hidden
               onChange={(e) => {
                 const f = e.target.files?.[0]

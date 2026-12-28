@@ -1,3 +1,5 @@
+import { checkFile, checkFileName } from "./file-check";
+
 export interface RagUser {
   id?: string;
   email?: string;
@@ -188,6 +190,7 @@ export async function uploadLocalFile(
   visibility: "private" | "public" = "private",
   collectionId?: string,
 ): Promise<"Sent ✓" | "Duplicate"> {
+  await checkFile(file, file.name);
   const form = new FormData();
   form.append("file", file, file.name);
   form.append("visibility", visibility);
@@ -336,13 +339,16 @@ export async function uploadMoodleResource(
     if (!pdfRes.ok) throw new Error(`Moodle file fetch failed (${pdfRes.status})`);
   }
 
-  const blob = await pdfRes.blob();
   const baseName = item.title.replace(/[\\/:*?"<>|]/g, "_");
   const urlPath = new URL(pdfRes.url || item.url).pathname;
   const urlExt = urlPath.match(/\.([a-zA-Z0-9]{2,5})$/)?.[1]?.toLowerCase();
   const finalMime = (pdfRes.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   const ext = urlExt || MIME_EXT_MAP[finalMime] || "pdf";
   const filename = baseName.toLowerCase().endsWith(`.${ext}`) ? baseName : `${baseName}.${ext}`;
+
+  checkFileName(filename); // before the download, so a big presentation is not loaded for nothing
+  const blob = await pdfRes.blob();
+  await checkFile(blob, filename);
 
   const form = new FormData();
   form.append("file", blob, filename);
