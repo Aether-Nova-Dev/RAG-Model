@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import SidebarApp from './SidebarApp'
 import {applySavedTheme} from '../hooks/useTheme'
 import './styles.css'
+import './top-bar.css'
 
 applySavedTheme()
 

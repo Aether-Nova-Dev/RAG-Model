@@ -1,20 +1,14 @@
 import { useEffect, useState } from "react";
-import AetherMark from "../components/AetherMark";
+import TopBar, { type TabId } from "../components/TopBar";
 import {
-  BookOpen,
   ChevronDown,
   ChevronRight,
-  FolderOpen,
-  LogIn,
-  LogOut,
-  MessageSquare,
   MessageSquarePlus,
-  Moon,
   PanelLeft,
   Plus,
   RefreshCw,
-  Sun,
   Trash2,
+  TriangleAlert,
   Upload,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -57,7 +51,7 @@ interface ChatItem {
 
 export default function SidebarApp() {
   const { theme, toggle: toggleTheme } = useTheme();
-  const [tab, setTab] = useState<"courses" | "collections" | "ask">("courses");
+  const [tab, setTab] = useState<TabId>("courses");
   const [chatVisibility, setChatVisibility] = useState<"all" | "private" | "public">("all");
 
   const [isSignedIn, setIsSignedIn] = useState(false);
@@ -379,89 +373,33 @@ export default function SidebarApp() {
     }
   }
 
+  // Good news needs no message; only a problem with the connection is shown.
+  const needsAttention = isSignedIn && !/^(Connected|Created|Checking)/.test(ragStatus);
+
   return (
     <div className="al-shell">
-      {/* Header */}
-      <header className="flex items-center justify-between border-b border-border bg-sidebar px-3 py-2">
-        <div className="flex items-center gap-2">
-          <AetherMark size={28} />
-          <span className="text-sm font-semibold tracking-tight">AetherLink</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <Button
-            variant={tab === "courses" ? "default" : "ghost"}
-            size="sm"
-            className="h-7 px-2 text-xs"
-            onClick={() => setTab("courses")}
-          >
-            <BookOpen className="mr-1 h-3.5 w-3.5" />
-            Courses
-          </Button>
-          <Button
-            variant={tab === "collections" ? "default" : "ghost"}
-            size="sm"
-            className="h-7 px-2 text-xs"
-            onClick={() => setTab("collections")}
-          >
-            <FolderOpen className="mr-1 h-3.5 w-3.5" />
-            Collections
-          </Button>
-          <Button
-            variant={tab === "ask" ? "default" : "ghost"}
-            size="sm"
-            className="h-7 px-2 text-xs"
-            onClick={() => setTab("ask")}
-          >
-            <MessageSquare className="mr-1 h-3.5 w-3.5" />
-            Ask AI
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7"
-            onClick={toggleTheme}
-            title="Toggle theme"
-          >
-            {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-          </Button>
-        </div>
-      </header>
+      <TopBar
+        tab={tab}
+        onTab={setTab}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        isSignedIn={isSignedIn}
+        user={user}
+        onSignIn={handleSignIn}
+        onSignOut={handleSignOut}
+      />
 
-      {/* Compact RAG Auth & Collection Bar */}
-      <div className="border-b border-border bg-muted/50 px-3 py-2 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          {isSignedIn && user ? (
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary">
-                {(user.full_name || user.email || "U").charAt(0).toUpperCase()}
-              </div>
-              <div className="min-w-0 leading-tight">
-                <div className="truncate text-xs font-medium">{user.full_name || user.email}</div>
-                {user.full_name && user.email && (
-                  <div className="truncate text-[10px] text-muted-foreground">{user.email}</div>
-                )}
-              </div>
-            </div>
-          ) : (
-            <span className="truncate text-xs text-muted-foreground" title={ragStatus}>
-              {ragStatus}
-            </span>
-          )}
-          {isSignedIn ? (
-            <Button variant="ghost" size="sm" className="h-6 px-2 text-xs shrink-0" onClick={handleSignOut}>
-              <LogOut className="mr-1 h-3 w-3" />
-              Sign out
-            </Button>
-          ) : (
-            <Button size="sm" className="h-6 px-2 text-xs shrink-0" onClick={handleSignIn}>
-              <LogIn className="mr-1 h-3 w-3" />
-              Sign in
-            </Button>
-          )}
+      {needsAttention && (
+        <div className="px-3 pt-3">
+          <p className="al-note al-note--error" role="alert">
+            <TriangleAlert aria-hidden="true" />
+            {ragStatus}
+          </p>
         </div>
+      )}
 
-        {isSignedIn && (
-          <div className="flex items-center gap-1.5">
+      {isSignedIn && (
+          <div className="flex items-center gap-1.5 px-3 pt-3">
             <select
               value={selectedCollectionId}
               onChange={(e) => {
@@ -489,7 +427,6 @@ export default function SidebarApp() {
             </Button>
           </div>
         )}
-      </div>
 
       {/* Main Content */}
       {tab === "courses" ? (
