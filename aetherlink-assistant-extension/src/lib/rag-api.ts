@@ -484,3 +484,36 @@ export async function deleteDocument(documentId: string): Promise<void> {
     throw new Error(errData.detail || `Failed to delete document (${res.status})`);
   }
 }
+
+export async function openDocumentInTab(documentId: string): Promise<void> {
+  const res = await ragFetch(`/api/v1/documents/${documentId}/content`);
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || `Failed to open document (${res.status})`);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  chrome.tabs.create({ url });
+}
+
+export async function renameCollection(collectionId: string, name: string): Promise<void> {
+  const res = await ragFetch(`/api/v1/collections/${collectionId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || `Failed to rename collection (${res.status})`);
+  }
+}
+
+export async function deleteCollection(collectionId: string): Promise<void> {
+  const res = await ragFetch(`/api/v1/collections/${collectionId}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || `Failed to delete collection (${res.status})`);
+  }
+}

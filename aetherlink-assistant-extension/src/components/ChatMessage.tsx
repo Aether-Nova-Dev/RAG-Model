@@ -1,5 +1,8 @@
 import {lazy, Suspense, useState} from 'react'
 import {Check, Copy, Volume2} from 'lucide-react'
+import remarkMath from 'remark-math'
+import rehypeKatex from 'rehype-katex'
+import 'katex/dist/katex.min.css'
 import type {Message} from '../lib/client'
 import logoUrl from '../images/icon-32.png'
 
@@ -46,7 +49,9 @@ export default function ChatMessage({message, onSpeak}: ChatMessageProps) {
                 <p className="whitespace-pre-wrap">{message.content}</p>
               }
             >
-              <ReactMarkdown>{message.content}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]}>
+                {message.content}
+              </ReactMarkdown>
             </Suspense>
           </div>
           <div className="mt-1.5 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">

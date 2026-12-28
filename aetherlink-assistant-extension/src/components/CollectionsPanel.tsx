@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { FileText, FolderOpen, RefreshCw, Trash2, Upload } from "lucide-react";
+import { ExternalLink, FileText, FolderOpen, Pencil, RefreshCw, Trash2, Upload } from "lucide-react";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
-import { deleteDocument, fetchDocuments, uploadLocalFile, type RagCollection, type RagDocument } from "../lib/rag-api";
+import {
+  deleteCollection,
+  deleteDocument,
+  fetchDocuments,
+  openDocumentInTab,
+  renameCollection,
+  uploadLocalFile,
+  type RagCollection,
+  type RagDocument,
+} from "../lib/rag-api";
 
 interface CollectionsPanelProps {
   isSignedIn: boolean;
@@ -118,6 +127,52 @@ export function CollectionsPanel({
         ))}
       </div>
 
+      {selectedCollectionId && (
+        <div className="flex items-center justify-between rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs">
+          <span className="truncate font-medium">
+            {collections.find((c) => c.id === selectedCollectionId)?.name || "Collection"}
+          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              title="Rename collection"
+              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              onClick={async () => {
+                const current = collections.find((c) => c.id === selectedCollectionId)?.name || "";
+                const next = window.prompt("Rename collection:", current)?.trim();
+                if (!next || next === current) return;
+                try {
+                  await renameCollection(selectedCollectionId, next);
+                  await onRefreshCollections();
+                } catch (err) {
+                  setUploadStatus(err instanceof Error ? err.message : "Failed to rename collection.");
+                }
+              }}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              title="Delete collection"
+              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+              onClick={async () => {
+                const current = collections.find((c) => c.id === selectedCollectionId)?.name || "this collection";
+                if (!window.confirm(`Delete "${current}"?`)) return;
+                try {
+                  await deleteCollection(selectedCollectionId);
+                  onSelectCollection("");
+                  await onRefreshCollections();
+                } catch (err) {
+                  setUploadStatus(err instanceof Error ? err.message : "Failed to delete collection.");
+                }
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       <Card className="p-2.5 space-y-1.5">
         {docs.length === 0 ? (
           <p className="text-xs text-muted-foreground py-2 text-center">No files in this view.</p>
@@ -126,9 +181,20 @@ export function CollectionsPanel({
             <div key={doc.id} className="flex items-center justify-between gap-2 text-xs py-0.5">
               <div className="flex items-center gap-1.5 min-w-0">
                 <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                <span className="truncate" title={doc.error_message || doc.filename}>
+                <button
+                  type="button"
+                  className="truncate text-left hover:underline"
+                  title={`Open ${doc.filename}`}
+                  onClick={async () => {
+                    try {
+                      await openDocumentInTab(doc.id);
+                    } catch (err) {
+                      setUploadStatus(err instanceof Error ? err.message : "Failed to open file.");
+                    }
+                  }}
+                >
                   {doc.filename}
-                </span>
+                </button>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <span
@@ -143,6 +209,20 @@ export function CollectionsPanel({
                 >
                   {doc.status}
                 </span>
+                <button
+                  type="button"
+                  title="View in web app"
+                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onClick={async () => {
+                    try {
+                      await openDocumentInTab(doc.id);
+                    } catch (err) {
+                      setUploadStatus(err instanceof Error ? err.message : "Failed to open file.");
+                    }
+                  }}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </button>
                 <button
                   type="button"
                   title="Delete file"
