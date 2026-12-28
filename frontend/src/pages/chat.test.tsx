@@ -429,41 +429,49 @@ describe('redesigned chat workspace', () => {
     expect(screen.getByText('General answer · not from your documents')).toBeInTheDocument();
   });
 
-  it('scopes chat requests by Collection and File, filters files by collection and visibility, and auto-clears ineligible files', async () => {
-    const fiuPrivate: Document = {
+  it('hides empty collections in Private Docs dropdown, auto-disables Public Knowledge on collection pick, supports multi-file selection, and locks collection after first message', async () => {
+    const fiuDoc1: Document = {
       ...indexedDoc,
-      id: 'd-fiu-priv',
-      filename: 'FIU_Private.pdf',
+      id: 'd-fiu-1',
+      filename: 'FIU_Syllabus.pdf',
       visibility: 'private',
       collection_id: 'col-fiu',
     };
-    const fiuPublic: Document = {
+    const fiuDoc2: Document = {
       ...indexedDoc,
-      id: 'd-fiu-pub',
-      filename: 'FIU_Public.pdf',
-      visibility: 'public',
+      id: 'd-fiu-2',
+      filename: 'FIU_Policy.pdf',
+      visibility: 'private',
       collection_id: 'col-fiu',
     };
-    const mmiPrivate: Document = {
+    const fiuPending: Document = {
       ...indexedDoc,
-      id: 'd-mmi-priv',
-      filename: 'MMI_Notes.pdf',
-      visibility: 'private',
-      collection_id: 'col-mmi',
-    };
-    const pendingDoc: Document = {
-      ...indexedDoc,
-      id: 'd-pending',
-      filename: 'Processing.pdf',
+      id: 'd-fiu-pending',
+      filename: 'FIU_Processing.pdf',
       status: 'processing',
       visibility: 'private',
       collection_id: 'col-fiu',
     };
+    const processingOnlyDoc: Document = {
+      ...indexedDoc,
+      id: 'd-proc-only',
+      filename: 'StillIndexing.pdf',
+      status: 'processing',
+      visibility: 'private',
+      collection_id: 'col-indexing',
+    };
 
-    vi.mocked(docService.listDocuments).mockResolvedValue([fiuPrivate, fiuPublic, mmiPrivate, pendingDoc]);
+    vi.mocked(docService.listDocuments).mockResolvedValue([
+      fiuDoc1,
+      fiuDoc2,
+      fiuPending,
+      processingOnlyDoc,
+    ]);
     vi.mocked(colService.listCollections).mockResolvedValue([
-      { id: 'col-fiu', name: 'FIU', document_count: 2 },
-      { id: 'col-mmi', name: 'MMI', document_count: 1 },
+      { id: 'col-fiu', name: 'FIU', document_count: 3 },
+      { id: 'col-empty', name: 'Empty Folder', document_count: 0 },
+      { id: 'col-indexing', name: 'Indexing Only', document_count: 1 },
+      { id: null as unknown as string, name: 'Uncategorized', document_count: 2 },
     ]);
     vi.mocked(chatService.ask).mockResolvedValue({
       conversation_id: 'c-scope',
@@ -475,70 +483,205 @@ describe('redesigned chat workspace', () => {
       uncertain_reason: null,
       injection_detected: false,
       comparison: null,
+      collection_id: 'col-fiu',
+      collection_name: 'FIU',
     });
 
     renderAt('/chat');
+    // Wait for docs/collections to load
+    await screen.findByRole('button', { name: /Summarize FIU_Syllabus\.pdf/i });
 
-    const collectionSelect = (await screen.findByLabelText('Collection scope')) as HTMLSelectElement;
-    const fileSelect = screen.getByLabelText('File scope') as HTMLSelectElement;
+    // Standalone select dropdowns are removed; Files chip is hidden before a collection is picked
+    expect(screen.queryByLabelText('Collection scope')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('File scope')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /All files/i })).not.toBeInTheDocument();
 
-    // Wait for collections and indexed docs to populate
-    await waitFor(() => {
-      expect(within(collectionSelect).getByRole('option', { name: 'FIU' })).toBeInTheDocument();
-      expect(within(fileSelect).getByRole('option', { name: 'MMI_Notes.pdf' })).toBeInTheDocument();
-    });
-    // Non-indexed docs are excluded
-    expect(within(fileSelect).queryByRole('option', { name: 'Processing.pdf' })).not.toBeInTheDocument();
+    // Open Private Docs dropdown -> only non-empty collection with indexed private docs is shown
+    const privateChip = screen.getByRole('button', { name: /Private Docs/i });
+    await userEvent.click(privateChip);
+    const menu = screen.getByRole('menu', { name: /Private Docs scope/i });
+    expect(within(menu).getByRole('menuitemradio', { name: /All Private Docs/i })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitemradio', { name: /FIU/i })).toHaveTextContent('2');
+    expect(within(menu).queryByRole('menuitemradio', { name: /Empty Folder/i })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitemradio', { name: /Indexing Only/i })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitemradio', { name: /Uncategorized/i })).not.toBeInTheDocument();
 
-    // Select a file first, then switch collection -> file resets to "" and filters to FIU docs only
-    await userEvent.selectOptions(fileSelect, 'd-mmi-priv');
-    expect(fileSelect.value).toBe('d-mmi-priv');
+    // Pick FIU -> auto-disables Public Knowledge and reveals Files multi-select chip
+    await userEvent.click(within(menu).getByRole('menuitemradio', { name: /FIU/i }));
+    expect(screen.getByRole('button', { name: /Public Knowledge/i })).toHaveAttribute('aria-pressed', 'false');
+    const filesChip = screen.getByRole('button', { name: /All files \(2\)/i });
+    expect(filesChip).toBeEnabled();
+    expect(screen.getByText('FIU · All files')).toBeInTheDocument();
 
-    await userEvent.selectOptions(collectionSelect, 'col-fiu');
-    expect(fileSelect.value).toBe('');
-    expect(within(fileSelect).getByRole('option', { name: 'All files in collection' })).toBeInTheDocument();
-    expect(within(fileSelect).getByRole('option', { name: 'FIU_Private.pdf' })).toBeInTheDocument();
-    expect(within(fileSelect).getByRole('option', { name: 'FIU_Public.pdf' })).toBeInTheDocument();
-    expect(within(fileSelect).queryByRole('option', { name: 'MMI_Notes.pdf' })).not.toBeInTheDocument();
+    // Open Files multi-select popover and select both indexed FIU files (non-indexed excluded)
+    await userEvent.click(filesChip);
+    const filesDialog = screen.getByRole('dialog', { name: /Files in FIU/i });
+    expect(within(filesDialog).queryByText('FIU_Processing.pdf')).not.toBeInTheDocument();
+    await userEvent.click(within(filesDialog).getByLabelText('FIU_Syllabus.pdf'));
+    expect(screen.getByRole('button', { name: 'FIU_Syllabus.pdf' })).toBeInTheDocument();
+    await userEvent.click(within(filesDialog).getByLabelText('FIU_Policy.pdf'));
+    expect(screen.getByRole('button', { name: '2 files' })).toBeInTheDocument();
+    expect(screen.getByText('FIU · 2 files')).toBeInTheDocument();
 
-    // Select FIU_Private.pdf and ask -> passes both collection_ids and document_ids
-    await userEvent.selectOptions(fileSelect, 'd-fiu-priv');
+    // Send first message -> passes collection_ids and both document_ids
     const input = screen.getByLabelText(/Ask anything about your documents/i);
-    await userEvent.type(input, 'Check syllabus{enter}');
+    await userEvent.type(input, 'Compare syllabus and policy{enter}');
 
     await waitFor(() => {
       expect(chatService.ask).toHaveBeenCalledWith(
         expect.objectContaining({
-          question: 'Check syllabus',
+          question: 'Compare syllabus and policy',
           include_private: true,
-          include_public: true,
+          include_public: false,
           collection_ids: ['col-fiu'],
-          document_ids: ['d-fiu-priv'],
+          document_ids: ['d-fiu-1', 'd-fiu-2'],
         }),
         expect.any(Object),
       );
     });
 
-    // Turn off Private Docs -> FIU_Private.pdf becomes ineligible and auto-clears
-    await userEvent.click(screen.getByRole('button', { name: /Private Docs/i }));
-    await waitFor(() => {
-      expect(fileSelect.value).toBe('');
-    });
-    expect(within(fileSelect).queryByRole('option', { name: 'FIU_Private.pdf' })).not.toBeInTheDocument();
-    expect(within(fileSelect).getByRole('option', { name: 'FIU_Public.pdf' })).toBeInTheDocument();
+    // After first message: collection chip is locked (disabled with tooltip), while Files chip stays enabled
+    const lockedChip = await screen.findByRole('button', { name: 'FIU' });
+    expect(lockedChip).toBeDisabled();
+    expect(lockedChip).toHaveAttribute(
+      'title',
+      'Locked to FIU. Start a new chat to switch collections.',
+    );
 
-    // Ask again -> passes collection_ids only, no document_ids
-    await userEvent.type(input, 'Public FIU question{enter}');
+    const filesChipAfter = screen.getByRole('button', { name: '2 files' });
+    expect(filesChipAfter).toBeEnabled();
+
+    // Reselect files for follow-up turn (uncheck FIU_Policy.pdf -> only FIU_Syllabus.pdf)
+    await userEvent.click(filesChipAfter);
+    const followUpDialog = screen.getByRole('dialog', { name: /Files in FIU/i });
+    await userEvent.click(within(followUpDialog).getByLabelText('FIU_Policy.pdf'));
+    expect(screen.getByRole('button', { name: 'FIU_Syllabus.pdf' })).toBeInTheDocument();
+
+    await userEvent.type(input, 'Follow up on syllabus{enter}');
     await waitFor(() => {
-      const lastCallArg = vi.mocked(chatService.ask).mock.calls[1][0];
-      expect(lastCallArg).toMatchObject({
-        question: 'Public FIU question',
-        include_private: false,
-        include_public: true,
-        collection_ids: ['col-fiu'],
-      });
-      expect(lastCallArg.document_ids).toBeUndefined();
+      expect(chatService.ask).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          question: 'Follow up on syllabus',
+          conversation_id: 'c-scope',
+          collection_ids: ['col-fiu'],
+          document_ids: ['d-fiu-1'],
+        }),
+        expect.any(Object),
+      );
     });
+  });
+
+  it('restores and locks the collection when loading an existing collection-scoped conversation', async () => {
+    const fiuDoc: Document = {
+      ...indexedDoc,
+      id: 'd-fiu-1',
+      filename: 'FIU_Syllabus.pdf',
+      visibility: 'private',
+      collection_id: 'col-fiu',
+    };
+    vi.mocked(docService.listDocuments).mockResolvedValue([fiuDoc]);
+    vi.mocked(colService.listCollections).mockResolvedValue([
+      { id: 'col-fiu', name: 'FIU', document_count: 1 },
+    ]);
+    vi.mocked(chatService.getConversation).mockResolvedValue({
+      id: 'conv-fiu',
+      title: 'FIU Thread',
+      message_count: 2,
+      collection_id: 'col-fiu',
+      collection_name: 'FIU',
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+      messages: [
+        {
+          id: 'u1',
+          conversation_id: 'conv-fiu',
+          role: 'user',
+          content: 'What are the office hours?',
+          sources: [],
+          insufficient: false,
+          uncertain: false,
+          injection_detected: false,
+          uncertain_reason: null,
+          comparison: null,
+          created_at: '2026-01-01T00:00:00Z',
+        },
+        {
+          id: 'a1',
+          conversation_id: 'conv-fiu',
+          role: 'assistant',
+          content: 'Tuesdays 2-4pm.',
+          sources: [],
+          insufficient: false,
+          uncertain: false,
+          injection_detected: false,
+          uncertain_reason: null,
+          comparison: null,
+          created_at: '2026-01-01T00:00:01Z',
+        },
+      ],
+    });
+
+    renderAt('/chat?c=conv-fiu');
+    expect(await screen.findByText('Tuesdays 2-4pm.')).toBeInTheDocument();
+
+    const lockedChip = screen.getByRole('button', { name: 'FIU' });
+    expect(lockedChip).toBeDisabled();
+    expect(lockedChip).toHaveAttribute(
+      'title',
+      'Locked to FIU. Start a new chat to switch collections.',
+    );
+    expect(screen.getByRole('button', { name: /Public Knowledge/i })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /All files \(1\)/i })).toBeEnabled();
+  });
+
+  it('groups collection-scoped conversations under their collection name in the sidebar', async () => {
+    vi.mocked(colService.listCollections).mockResolvedValue([
+      { id: 'col-fiu', name: 'FIU', document_count: 2 },
+    ]);
+    vi.mocked(chatService.listConversations).mockResolvedValue([
+      {
+        id: 'conv-fiu-1',
+        title: 'Syllabus deadlines',
+        collection_id: 'col-fiu',
+        collection_name: 'FIU',
+        created_at: '2026-01-02T00:00:00Z',
+        updated_at: '2026-01-02T00:00:00Z',
+        message_count: 2,
+      },
+      {
+        id: 'conv-fiu-2',
+        title: 'Lab grading',
+        collection_id: 'col-fiu',
+        collection_name: 'FIU',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        message_count: 2,
+      },
+      {
+        id: 'conv-general',
+        title: 'General chat question',
+        collection_id: null,
+        collection_name: null,
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        message_count: 2,
+      },
+    ]);
+
+    renderAt('/chat');
+    const sidebar = await screen.findByRole('complementary', { name: /Workspace navigation/i });
+    const fiuGroup = await within(sidebar).findByRole('group', { name: 'FIU' });
+    expect(within(fiuGroup).getByRole('button', { name: 'Syllabus deadlines' })).toBeInTheDocument();
+    expect(within(fiuGroup).getByRole('button', { name: 'Lab grading' })).toBeInTheDocument();
+    expect(within(fiuGroup).queryByRole('button', { name: 'General chat question' })).not.toBeInTheDocument();
+    expect(within(sidebar).getByRole('button', { name: 'General chat question' })).toBeInTheDocument();
+
+    // Collapsing the FIU folder hides its chats
+    const toggle = within(fiuGroup).getByRole('button', { name: /FIU/i });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(fiuGroup).queryByRole('button', { name: 'Syllabus deadlines' })).not.toBeInTheDocument();
   });
 
   it('still allows @filename mention when both Private and Public are toggled off', async () => {
@@ -558,6 +701,7 @@ describe('redesigned chat workspace', () => {
     await screen.findByRole('button', { name: /Summarize Handbook\.pdf/i });
 
     await userEvent.click(screen.getByRole('button', { name: /Private Docs/i }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: /^Off$/i }));
     await userEvent.click(screen.getByRole('button', { name: /Public Knowledge/i }));
 
     const input = screen.getByLabelText(/Ask anything about your documents/i);
