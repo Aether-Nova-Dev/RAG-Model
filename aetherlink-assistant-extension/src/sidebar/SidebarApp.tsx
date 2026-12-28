@@ -22,6 +22,7 @@ import { Card } from "../components/ui/card";
 import { ScrollArea } from "../components/ui/scroll-area";
 import ChatInput from "../components/ChatInput";
 import { useLiveVoice } from "../hooks/useLiveVoice";
+import { useTheme } from "../hooks/useTheme";
 import { Volume2, VolumeX, Square } from "lucide-react";
 import ChatMessage from "../components/ChatMessage";
 import { CollectionsPanel } from "../components/CollectionsPanel";
@@ -55,7 +56,7 @@ interface ChatItem {
 }
 
 export default function SidebarApp() {
-  const [dark, setDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const { theme, toggle: toggleTheme } = useTheme();
   const [tab, setTab] = useState<"courses" | "collections" | "ask">("courses");
   const [chatVisibility, setChatVisibility] = useState<"all" | "private" | "public">("all");
 
@@ -164,10 +165,6 @@ export default function SidebarApp() {
       return next;
     });
   }
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-  }, [dark]);
 
   async function initRag() {
     const cfg = await getRagConfig();
@@ -422,10 +419,10 @@ export default function SidebarApp() {
             variant="ghost"
             size="icon"
             className="h-7 w-7"
-            onClick={() => setDark((d) => !d)}
+            onClick={toggleTheme}
             title="Toggle theme"
           >
-            {dark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
           </Button>
         </div>
       </header>

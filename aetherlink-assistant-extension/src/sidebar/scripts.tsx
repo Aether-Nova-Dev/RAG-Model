@@ -1,9 +1,10 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import SidebarApp from './SidebarApp'
+import {applySavedTheme} from '../hooks/useTheme'
 import './styles.css'
 
-console.log('[From the sidebar page context] Hello from the sidebar page!')
+applySavedTheme()
 
 const root = ReactDOM.createRoot(document.getElementById('root')!)
 
