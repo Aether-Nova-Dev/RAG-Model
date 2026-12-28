@@ -24,12 +24,11 @@ export default function createContentApp(): HTMLDivElement {
   if (!isFirefoxLike) {
     ;(pill as HTMLButtonElement).type = 'button'
     pill.setAttribute('aria-label', `Open ${PRODUCT_NAME} sidebar`)
+    pill.title = `Open ${PRODUCT_NAME}`
     pill.addEventListener('click', () => {
       chrome.runtime.sendMessage({type: 'openSidebar'})
       const minimized = pill.dataset.minimized === 'true'
       pill.dataset.minimized = minimized ? 'false' : 'true'
-      text.style.display = minimized ? '' : 'none'
-      pill.style.padding = minimized ? '' : '0.5rem'
     })
   }
 
