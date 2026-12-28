@@ -1,5 +1,5 @@
 import {useState, useRef, useEffect} from 'react'
-import {ArrowUp, AudioLines, Loader2, Mic, Plus, Square} from 'lucide-react'
+import {ArrowUp, AudioLines, Loader2, Mic, Plus, Square, TriangleAlert} from 'lucide-react'
 import {useVoiceRecorder} from '../hooks/useVoiceRecorder'
 
 interface ChatInputProps {
@@ -58,38 +58,35 @@ export default function ChatInput({onSend, onUploadFile, onStartLiveVoice, disab
 
   const hasText = input.trim().length > 0
 
+  const isRecording = recStatus === 'recording'
+  const isTranscribing = recStatus === 'transcribing'
+
   return (
-    <div className="px-3 pb-3 pt-1">
+    <div className="al-composer-wrap">
       {recError && (
-        <div className="mb-1.5 flex items-center justify-between gap-2 px-2 text-[11px] text-red-500">
-          <span>{recError}</span>
-          <button type="button" onClick={clearError} className="underline">Dismiss</button>
-        </div>
+        <p className="al-note al-note--error" role="alert">
+          <TriangleAlert aria-hidden="true" />
+          <span className="al-composer__error">{recError}</span>
+          <button type="button" className="al-btn al-btn--small" onClick={clearError}>
+            OK
+          </button>
+        </p>
       )}
-      <form
-        onSubmit={handleSubmit}
-        className="flex items-end gap-1 rounded-3xl border border-border bg-muted/40 px-2 py-1.5 shadow-xs focus-within:border-ring/60"
-      >
+      <form onSubmit={handleSubmit} className={isRecording ? 'al-composer is-recording' : 'al-composer'}>
         {onUploadFile && (
           <>
             <input
               ref={fileRef}
               type="file"
-              className="hidden"
+              hidden
               onChange={(e) => {
                 const f = e.target.files?.[0]
                 if (f) onUploadFile(f)
                 e.target.value = ''
               }}
             />
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => fileRef.current?.click()}
-              title="Upload file to collection"
-              className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-            >
-              <Plus className="size-4" />
+            <button type="button" className="al-icon-btn" disabled={disabled} onClick={() => fileRef.current?.click()} title="Upload a file" aria-label="Upload a file">
+              <Plus aria-hidden="true" />
             </button>
           </>
         )}
@@ -98,56 +95,37 @@ export default function ChatInput({onSend, onUploadFile, onStartLiveVoice, disab
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Message AetherLink..."
+          placeholder={isRecording ? `Recording… ${elapsedSeconds}s` : isTranscribing ? 'Writing your words…' : 'Ask about your files…'}
+          aria-label="Your question"
           disabled={disabled}
           rows={1}
-          className="max-h-[120px] min-h-[32px] flex-1 resize-none overflow-hidden bg-transparent px-2 py-1.5 text-sm leading-5 text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-50"
         />
         {recSupported && (
           <button
             type="button"
-            disabled={disabled || recStatus === 'transcribing'}
-            onClick={() => (recStatus === 'recording' ? stopRecording() : startRecording())}
-            title={
-              recStatus === 'recording'
-                ? `Stop recording (${elapsedSeconds}s)`
-                : recStatus === 'transcribing'
-                  ? 'Transcribing...'
-                  : 'Speech to text'
-            }
-            className={`flex size-8 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-50 ${
-              recStatus === 'recording'
-                ? 'bg-red-500 text-white hover:bg-red-600'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-            }`}
+            className={isRecording ? 'al-icon-btn is-recording' : 'al-icon-btn'}
+            disabled={disabled || isTranscribing}
+            onClick={() => (isRecording ? stopRecording() : startRecording())}
+            title={isRecording ? 'Stop and write my words' : 'Speak instead of typing'}
+            aria-label={isRecording ? 'Stop recording' : 'Speak instead of typing'}
           >
-            {recStatus === 'transcribing' ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : recStatus === 'recording' ? (
-              <Square className="size-3.5 fill-current" />
-            ) : (
-              <Mic className="size-4" />
-            )}
+            {isTranscribing ? <Loader2 className="al-spin" aria-hidden="true" /> : isRecording ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}
           </button>
         )}
         {hasText || !onStartLiveVoice ? (
-          <button
-            type="submit"
-            disabled={disabled || !hasText}
-            aria-label="Send message"
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-35"
-          >
-            <ArrowUp className="size-4" />
+          <button type="submit" className="al-icon-btn al-composer__send" disabled={disabled || !hasText} title="Send" aria-label="Send">
+            <ArrowUp aria-hidden="true" />
           </button>
         ) : (
           <button
             type="button"
-            disabled={disabled || recStatus === 'recording'}
+            className="al-icon-btn al-composer__send"
+            disabled={disabled || isRecording}
             onClick={onStartLiveVoice}
-            title="Start Live Voice chat"
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-35"
+            title="Start live voice"
+            aria-label="Start live voice"
           >
-            <AudioLines className="size-4" />
+            <AudioLines aria-hidden="true" />
           </button>
         )}
       </form>

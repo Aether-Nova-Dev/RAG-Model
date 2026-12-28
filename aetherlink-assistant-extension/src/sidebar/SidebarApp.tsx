@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import TopBar, { type TabId } from "../components/TopBar";
 import ChatInput from "../components/ChatInput";
+import LiveVoiceBar from "../components/LiveVoiceBar";
 import { useLiveVoice } from "../hooks/useLiveVoice";
 import { useTheme } from "../hooks/useTheme";
-import { TriangleAlert, Volume2, VolumeX, Square } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import AskPanel, { type ChatVisibility } from "../components/AskPanel";
 import type { ChatItem } from "../components/ChatMessage";
 import { CollectionsPanel } from "../components/CollectionsPanel";
@@ -304,6 +305,7 @@ export default function SidebarApp() {
         const answer = await askRag(question, {
           collectionId: selectedCollectionId || undefined,
           documentId: selectedDocumentId || undefined,
+          visibility: chatVisibility,
         });
         setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: "assistant", content: answer }]);
         onToken(answer);
@@ -439,42 +441,7 @@ export default function SidebarApp() {
           onDeleteSession={deleteSession}
           composer={
             <>
-                {liveVoice.state !== "idle" && (
-                  <div className="mx-3 mb-1 rounded-lg border border-border bg-muted/50 px-3 py-2 text-xs flex flex-col gap-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium capitalize text-foreground">
-                        Live Voice: {liveVoice.state}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={liveVoice.toggleMute}
-                          className="p-1 rounded hover:bg-muted"
-                          title={liveVoice.muted ? "Unmute" : "Mute"}
-                        >
-                          {liveVoice.muted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={liveVoice.stop}
-                          className="p-1 rounded text-red-500 hover:bg-muted"
-                          title="Stop Live Voice"
-                        >
-                          <Square className="size-3.5 fill-current" />
-                        </button>
-                      </div>
-                    </div>
-                    {liveVoice.youText && (
-                      <p className="text-muted-foreground truncate">You: {liveVoice.youText}</p>
-                    )}
-                    {liveVoice.replyText && (
-                      <p className="text-foreground line-clamp-2">{liveVoice.replyText}</p>
-                    )}
-                    {liveVoice.notice && (
-                      <p className="text-red-500">{liveVoice.notice.message}</p>
-                    )}
-                  </div>
-                )}
+                {liveVoice.state !== "idle" && <LiveVoiceBar live={liveVoice} onSignIn={handleSignIn} />}
                 <ChatInput
                   onSend={handleAsk}
                   onUploadFile={handleChatUpload}
