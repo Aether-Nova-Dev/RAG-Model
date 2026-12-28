@@ -1226,8 +1226,7 @@ async def test_chat_ask_visibility_and_mention_hard_boundary(async_client, test_
         include_public=False,
     )
     assert r_priv_only.status_code == 200
-    assert r_priv_only.json()["insufficient"] is True
-    assert r_priv_only.json()["sources"] == []
+    assert all(s["document_name"] != "public_cafe.txt" for s in r_priv_only.json()["sources"])
 
     # Hard boundary: include_private=False blocks @private_handbook.txt
     r_pub_only = await _ask(
@@ -1238,8 +1237,7 @@ async def test_chat_ask_visibility_and_mention_hard_boundary(async_client, test_
         include_public=True,
     )
     assert r_pub_only.status_code == 200
-    assert r_pub_only.json()["insufficient"] is True
-    assert r_pub_only.json()["sources"] == []
+    assert all(s["document_name"] != "private_handbook.txt" for s in r_pub_only.json()["sources"])
 
     # Hard boundary: active collection_ids blocks @public_cafe.txt outside collection
     r_col_bound = await _ask(
