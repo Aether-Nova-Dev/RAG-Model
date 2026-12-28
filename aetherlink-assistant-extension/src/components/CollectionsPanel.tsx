@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { ExternalLink, FileText, FolderOpen, Pencil, RefreshCw, Trash2, Upload } from "lucide-react";
-import { Button } from "./ui/button";
-import { Card } from "./ui/card";
+import {useCallback, useEffect, useRef, useState} from 'react'
+import {Check, FileSearch, FolderPlus, Info, Loader2, Pencil, RefreshCw, Search, Trash2, TriangleAlert, Upload, X} from 'lucide-react'
+import DocumentCard from './DocumentCard'
+import SignInCard from './SignInCard'
+import {fileState, formatBytes} from '../lib/file-info'
 import {
   deleteCollection,
   deleteDocument,
@@ -11,239 +12,301 @@ import {
   uploadLocalFile,
   type RagCollection,
   type RagDocument,
-} from "../lib/rag-api";
+} from '../lib/rag-api'
+
+const CHECK_AGAIN_MS = 5000
 
 interface CollectionsPanelProps {
-  isSignedIn: boolean;
-  collections: RagCollection[];
-  selectedCollectionId: string;
-  onSelectCollection: (id: string) => void;
-  onRefreshCollections: () => Promise<void>;
+  isSignedIn: boolean
+  onSignIn: () => void
+  collections: RagCollection[]
+  selectedCollectionId: string
+  onSelectCollection: (id: string) => void
+  onCreateCollection: (name: string) => Promise<void>
+  onRefreshCollections: () => Promise<void>
 }
 
-export function CollectionsPanel({
-  isSignedIn,
-  collections,
-  selectedCollectionId,
-  onSelectCollection,
-  onRefreshCollections,
-}: CollectionsPanelProps) {
-  const [docs, setDocs] = useState<RagDocument[]>([]);
-  const [loadingDocs, setLoadingDocs] = useState(false);
-  const [visibility, setVisibility] = useState<"private" | "public">("private");
-  const [uploadStatus, setUploadStatus] = useState("");
-  const fileInputRef = useRef<HTMLInputElement>(null);
+const messageOf = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback)
 
-  async function loadDocs() {
-    if (!isSignedIn) return;
-    setLoadingDocs(true);
-    try {
-      const list = await fetchDocuments(selectedCollectionId || undefined);
-      setDocs(list);
-    } catch (err) {
-      setUploadStatus(err instanceof Error ? err.message : "Failed to load files");
-    } finally {
-      setLoadingDocs(false);
-    }
-  }
+/** All files, by collection, with search, details and upload. */
+export function CollectionsPanel({
+  isSignedIn, onSignIn, collections, selectedCollectionId, onSelectCollection, onCreateCollection, onRefreshCollections,
+}: CollectionsPanelProps) {
+  const [docs, setDocs] = useState<RagDocument[] | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [visibility, setVisibility] = useState<'private' | 'public'>('private')
+  const [uploading, setUploading] = useState('')
+  const [note, setNote] = useState<{text: string; bad?: boolean} | null>(null)
+  const [query, setQuery] = useState('')
+  const [edit, setEdit] = useState<'create' | 'rename' | 'delete' | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const latest = useRef(0) // answers of an older collection are ignored
+
+  const load = useCallback(
+    async (quiet = false) => {
+      if (!isSignedIn) return
+      const request = ++latest.current
+      if (!quiet) setLoading(true)
+      try {
+        const list = await fetchDocuments(selectedCollectionId || undefined)
+        if (request === latest.current) setDocs(list)
+      } catch (err) {
+        if (request !== latest.current || quiet) return
+        setDocs((old) => old ?? [])
+        setNote({text: messageOf(err, 'Your files could not be loaded.'), bad: true})
+      } finally {
+        if (request === latest.current) setLoading(false)
+      }
+    },
+    [isSignedIn, selectedCollectionId],
+  )
 
   useEffect(() => {
-    loadDocs();
-  }, [isSignedIn, selectedCollectionId]);
+    setDocs(null)
+    setEdit(null)
+    void load()
+  }, [load])
 
-  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadStatus(`Uploading ${file.name}...`);
-    try {
-      const res = await uploadLocalFile(file, visibility, selectedCollectionId || undefined);
-      setUploadStatus(`${file.name}: ${res}`);
-      await Promise.all([loadDocs(), onRefreshCollections()]);
-    } catch (err) {
-      setUploadStatus(err instanceof Error ? err.message : "Upload failed");
-    } finally {
-      e.target.value = "";
-    }
-  }
+  // While a file is being read, look again by itself, so "Ready" appears without a refresh.
+  const isWorking = !!docs?.some((doc) => fileState(doc) === 'working')
+  useEffect(() => {
+    if (!isWorking) return
+    const timer = window.setInterval(() => void load(true), CHECK_AGAIN_MS)
+    return () => window.clearInterval(timer)
+  }, [isWorking, load])
 
   if (!isSignedIn) {
     return (
-      <div className="p-4 text-center text-xs text-muted-foreground">
-        Sign in to AetherLink above to browse collections and upload files.
+      <div className="al-page">
+        <SignInCard text="See your files, their details and your collections here." onSignIn={onSignIn} />
       </div>
-    );
+    )
   }
 
+  async function upload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setNote(null)
+    setUploading(file.name)
+    try {
+      const result = await uploadLocalFile(file, visibility, selectedCollectionId || undefined)
+      setNote({text: result === 'Duplicate' ? `You already have ${file.name}.` : `${file.name} was uploaded.`})
+      await Promise.all([load(true), onRefreshCollections()])
+    } catch (err) {
+      setNote({text: messageOf(err, 'The upload did not work.'), bad: true})
+    } finally {
+      setUploading('')
+    }
+  }
+
+  const selected = collections.find((c) => c.id === selectedCollectionId)
+  const words = query.trim().toLowerCase()
+  const shown = (docs ?? []).filter((doc) => doc.filename.toLowerCase().includes(words))
+  const size = (docs ?? []).reduce((sum, doc) => sum + (doc.file_size ?? 0), 0)
+
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-muted-foreground">
-          {collections.length} Collection{collections.length === 1 ? "" : "s"}
-        </span>
-        <div className="flex items-center gap-1.5">
-          <select
-            value={visibility}
-            onChange={(e) => setVisibility(e.target.value as "private" | "public")}
-            className="h-7 rounded-md border border-border bg-background px-1.5 text-[11px]"
-            title="Upload visibility"
-          >
-            <option value="private">Private</option>
-            <option value="public">Public</option>
-          </select>
-          <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileChange} />
-          <Button size="sm" className="h-7 px-2 text-xs" onClick={() => fileInputRef.current?.click()}>
-            <Upload className="mr-1 h-3 w-3" />
-            Upload
-          </Button>
-          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={loadDocs} title="Refresh files">
-            <RefreshCw className={`h-3.5 w-3.5 ${loadingDocs ? "animate-spin" : ""}`} />
-          </Button>
-        </div>
-      </div>
-
-      {uploadStatus && <p className="text-xs text-muted-foreground">{uploadStatus}</p>}
-
-      <div className="flex flex-wrap gap-1.5">
-        <Button
-          size="sm"
-          variant={selectedCollectionId === "" ? "default" : "outline"}
-          className="h-6 px-2 text-[11px]"
-          onClick={() => onSelectCollection("")}
-        >
-          All Files
-        </Button>
+    <div className="al-page al-stack">
+      <div className="al-chips" role="group" aria-label="Collections">
+        <button type="button" className="al-chip" aria-pressed={!selected} onClick={() => onSelectCollection('')}>
+          All files
+        </button>
         {collections.map((c) => (
-          <Button
-            key={c.id}
-            size="sm"
-            variant={selectedCollectionId === c.id ? "default" : "outline"}
-            className="h-6 px-2 text-[11px]"
-            onClick={() => onSelectCollection(c.id)}
-          >
-            <FolderOpen className="mr-1 h-3 w-3" />
-            {c.name}
-            {typeof c.document_count === "number" ? ` (${c.document_count})` : ""}
-          </Button>
+          <button key={c.id} type="button" className="al-chip" aria-pressed={c.id === selectedCollectionId} onClick={() => onSelectCollection(c.id)} title={c.name}>
+            <span>{c.name}</span>
+            {typeof c.document_count === 'number' && <small>{c.document_count}</small>}
+          </button>
         ))}
+        <button type="button" className="al-chip al-chip--new" onClick={() => setEdit('create')}>
+          <FolderPlus aria-hidden="true" />
+          New
+        </button>
       </div>
 
-      {selectedCollectionId && (
-        <div className="flex items-center justify-between rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-xs">
-          <span className="truncate font-medium">
-            {collections.find((c) => c.id === selectedCollectionId)?.name || "Collection"}
+      {(edit === 'create' || edit === 'rename') && (
+        <NameForm
+          key={edit}
+          label={edit === 'create' ? 'Name of the new collection' : 'New name'}
+          start={edit === 'rename' ? (selected?.name ?? '') : ''}
+          onCancel={() => setEdit(null)}
+          onSave={async (name) => {
+            try {
+              if (edit === 'create') await onCreateCollection(name)
+              else {
+                await renameCollection(selectedCollectionId, name)
+                await onRefreshCollections()
+              }
+              setEdit(null)
+            } catch (err) {
+              setNote({text: messageOf(err, 'The name could not be saved.'), bad: true})
+            }
+          }}
+        />
+      )}
+
+      {edit === 'delete' && selected && (
+        <div className="al-note al-ask" role="group" aria-label={`Delete ${selected.name}?`}>
+          <span>
+            Delete the collection <strong>{selected.name}</strong>?
           </span>
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              title="Rename collection"
-              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-              onClick={async () => {
-                const current = collections.find((c) => c.id === selectedCollectionId)?.name || "";
-                const next = window.prompt("Rename collection:", current)?.trim();
-                if (!next || next === current) return;
-                try {
-                  await renameCollection(selectedCollectionId, next);
-                  await onRefreshCollections();
-                } catch (err) {
-                  setUploadStatus(err instanceof Error ? err.message : "Failed to rename collection.");
-                }
-              }}
-            >
-              <Pencil className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              title="Delete collection"
-              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
-              onClick={async () => {
-                const current = collections.find((c) => c.id === selectedCollectionId)?.name || "this collection";
-                if (!window.confirm(`Delete "${current}"?`)) return;
-                try {
-                  await deleteCollection(selectedCollectionId);
-                  onSelectCollection("");
-                  await onRefreshCollections();
-                } catch (err) {
-                  setUploadStatus(err instanceof Error ? err.message : "Failed to delete collection.");
-                }
-              }}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          <button type="button" className="al-btn al-btn--small" onClick={() => setEdit(null)}>
+            Keep it
+          </button>
+          <button
+            type="button"
+            className="al-btn al-btn--small al-btn--danger"
+            onClick={async () => {
+              try {
+                await deleteCollection(selected.id)
+                onSelectCollection('')
+                await onRefreshCollections()
+              } catch (err) {
+                setNote({text: messageOf(err, 'The collection could not be deleted.'), bad: true})
+              }
+              setEdit(null)
+            }}
+          >
+            Delete
+          </button>
         </div>
       )}
 
-      <Card className="p-2.5 space-y-1.5">
-        {docs.length === 0 ? (
-          <p className="text-xs text-muted-foreground py-2 text-center">No files in this view.</p>
-        ) : (
-          docs.map((doc) => (
-            <div key={doc.id} className="flex items-center justify-between gap-2 text-xs py-0.5">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                <button
-                  type="button"
-                  className="truncate text-left hover:underline"
-                  title={`Open ${doc.filename}`}
-                  onClick={async () => {
-                    try {
-                      await openDocumentInTab(doc.id);
-                    } catch (err) {
-                      setUploadStatus(err instanceof Error ? err.message : "Failed to open file.");
-                    }
-                  }}
-                >
-                  {doc.filename}
-                </button>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                    doc.status === "indexed"
-                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                      : doc.status === "failed"
-                        ? "bg-destructive/15 text-destructive"
-                        : "bg-secondary text-secondary-foreground"
-                  }`}
-                  title={doc.error_message || doc.status}
-                >
-                  {doc.status}
-                </span>
-                <button
-                  type="button"
-                  title="View in web app"
-                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  onClick={async () => {
-                    try {
-                      await openDocumentInTab(doc.id);
-                    } catch (err) {
-                      setUploadStatus(err instanceof Error ? err.message : "Failed to open file.");
-                    }
-                  }}
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  title="Delete file"
-                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-destructive"
-                  onClick={async () => {
-                    try {
-                      await deleteDocument(doc.id);
-                      setDocs((prev) => prev.filter((d) => d.id !== doc.id));
-                      await onRefreshCollections();
-                    } catch (err) {
-                      setUploadStatus(err instanceof Error ? err.message : "Failed to delete file.");
-                    }
-                  }}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-      </Card>
+      <div className="al-section">
+        <h2>
+          <span className="al-section__name">{selected?.name ?? 'All files'}</span>
+          {docs && (
+            <span className="al-count">
+              {docs.length}
+              {size > 0 && ` · ${formatBytes(size)}`}
+            </span>
+          )}
+        </h2>
+        <div className="al-section__tools">
+          {selected && (
+            <>
+              <button type="button" className="al-icon-btn" onClick={() => setEdit('rename')} title="Rename collection" aria-label="Rename collection">
+                <Pencil aria-hidden="true" />
+              </button>
+              <button type="button" className="al-icon-btn al-icon-btn--danger" onClick={() => setEdit('delete')} title="Delete collection" aria-label="Delete collection">
+                <Trash2 aria-hidden="true" />
+              </button>
+            </>
+          )}
+          <button type="button" className="al-icon-btn" onClick={() => void load()} disabled={loading} title="Refresh" aria-label="Refresh files">
+            <RefreshCw className={loading ? 'al-spin' : undefined} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <div className="al-upload">
+        <input ref={fileInput} type="file" hidden onChange={upload} />
+        <button type="button" className="al-btn al-btn--primary" onClick={() => fileInput.current?.click()} disabled={!!uploading}>
+          {uploading ? <Loader2 className="al-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+          {uploading ? 'Uploading…' : 'Upload a file'}
+        </button>
+        <div className="al-switch" role="radiogroup" aria-label="Who can see the new file">
+          {(['private', 'public'] as const).map((v) => (
+            <button key={v} type="button" role="radio" aria-checked={visibility === v} onClick={() => setVisibility(v)} title={v === 'private' ? 'Only you can see it' : 'Everyone can see it'}>
+              {v === 'private' ? 'Private' : 'Public'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {(uploading || note) && (
+        <p className={note?.bad && !uploading ? 'al-note al-note--error' : 'al-note'} role="status">
+          {uploading ? <Loader2 className="al-spin" aria-hidden="true" /> : note?.bad ? <TriangleAlert aria-hidden="true" /> : <Info aria-hidden="true" />}
+          {uploading ? `Uploading ${uploading}…` : note?.text}
+        </p>
+      )}
+
+      {docs && docs.length > 3 && (
+        <label className="al-search">
+          <Search aria-hidden="true" />
+          <input className="al-field" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your files" aria-label="Search your files" />
+        </label>
+      )}
+
+      {!docs ? (
+        <div className="al-stack" aria-label="Loading files" role="status">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className="al-glass al-skeleton" />
+          ))}
+        </div>
+      ) : shown.length === 0 ? (
+        <div className="al-glass al-empty al-rise">
+          <span className="al-empty__icon">
+            <FileSearch aria-hidden="true" />
+          </span>
+          <h2>{words ? 'No file with this name' : 'No files here yet'}</h2>
+          <p>{words ? 'Try another word.' : 'Upload a file, or send files from the Courses page.'}</p>
+        </div>
+      ) : (
+        <ul className="al-docs">
+          {shown.map((doc) => (
+            <DocumentCard
+              key={doc.id}
+              doc={doc}
+              collectionName={collections.find((c) => c.id === doc.collection_id)?.name}
+              onOpen={async () => {
+                try {
+                  await openDocumentInTab(doc.id)
+                } catch (err) {
+                  setNote({text: messageOf(err, 'The file could not be opened.'), bad: true})
+                }
+              }}
+              onDelete={async () => {
+                try {
+                  await deleteDocument(doc.id)
+                  setDocs((old) => (old ?? []).filter((d) => d.id !== doc.id))
+                  setNote({text: `${doc.filename} was deleted.`})
+                  await onRefreshCollections()
+                } catch (err) {
+                  setNote({text: messageOf(err, 'The file could not be deleted.'), bad: true})
+                }
+              }}
+            />
+          ))}
+        </ul>
+      )}
     </div>
-  );
+  )
+}
+
+function NameForm({label, start, onSave, onCancel}: {label: string; start: string; onSave: (name: string) => Promise<void>; onCancel: () => void}) {
+  const [name, setName] = useState(start)
+  const [saving, setSaving] = useState(false)
+  const clean = name.trim()
+
+  return (
+    <form
+      className="al-picker__row al-rise"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!clean || clean === start) return onCancel()
+        setSaving(true)
+        await onSave(clean)
+        setSaving(false)
+      }}
+    >
+      <input
+        autoFocus
+        className="al-field"
+        value={name}
+        maxLength={100}
+        aria-label={label}
+        placeholder={label}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onCancel()
+        }}
+      />
+      <button type="submit" className="al-icon-btn al-picker__ok" disabled={saving || !clean} title="Save" aria-label="Save">
+        <Check aria-hidden="true" />
+      </button>
+      <button type="button" className="al-icon-btn" onClick={onCancel} title="Cancel" aria-label="Cancel">
+        <X aria-hidden="true" />
+      </button>
+    </form>
+  )
 }

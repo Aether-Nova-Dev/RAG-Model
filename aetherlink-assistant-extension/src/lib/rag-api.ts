@@ -18,6 +18,10 @@ export interface RagDocument {
   visibility?: string;
   collection_id?: string | null;
   error_message?: string | null;
+  file_size?: number;
+  created_at?: string;
+  /** False for a public file of another user. */
+  is_owner?: boolean;
 }
 
 export interface MoodleCourse {

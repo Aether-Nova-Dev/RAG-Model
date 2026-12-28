@@ -247,6 +247,7 @@ export default function SidebarApp() {
         setCourseResources((prev) => ({ ...prev, [courseId]: items }));
       } catch (err) {
         setCoursesStatus(err instanceof Error ? err.message : "Failed to load resources");
+        setExpandedCourses((prev) => ({ ...prev, [courseId]: false }));
       }
     }
   }
@@ -416,18 +417,15 @@ export default function SidebarApp() {
           onSend={handleSendResource}
         />
       ) : tab === "collections" ? (
-        <ScrollArea className="flex-1 p-3">
-          <CollectionsPanel
-            isSignedIn={isSignedIn}
-            collections={collections}
-            selectedCollectionId={selectedCollectionId}
-            onSelectCollection={selectCollection}
-            onRefreshCollections={async () => {
-              const cols = await fetchCollections();
-              setCollections(cols);
-            }}
-          />
-        </ScrollArea>
+        <CollectionsPanel
+          isSignedIn={isSignedIn}
+          onSignIn={handleSignIn}
+          collections={collections}
+          selectedCollectionId={selectedCollectionId}
+          onSelectCollection={selectCollection}
+          onCreateCollection={handleCreateCollection}
+          onRefreshCollections={async () => setCollections(await fetchCollections())}
+        />
       ) : (
         <div className="relative flex flex-1 flex-col overflow-hidden">
           {historyOpen && (
