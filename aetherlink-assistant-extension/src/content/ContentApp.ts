@@ -1,4 +1,5 @@
 import createLogo from './logo'
+import makeMovable from './movable'
 
 // Named one by one so the bundler can fold each build down to a single
 // branch. waterfox and librewolf are gecko, and used to fall to chromium.
@@ -24,11 +25,9 @@ export default function createContentApp(): HTMLDivElement {
   if (!isFirefoxLike) {
     ;(pill as HTMLButtonElement).type = 'button'
     pill.setAttribute('aria-label', `Open ${PRODUCT_NAME} sidebar`)
-    pill.title = `Open ${PRODUCT_NAME}`
-    pill.addEventListener('click', () => {
+    pill.title = `Open ${PRODUCT_NAME}. Drag it up or down to move it.`
+    makeMovable(container, pill, () => {
       chrome.runtime.sendMessage({type: 'openSidebar'})
-      const minimized = pill.dataset.minimized === 'true'
-      pill.dataset.minimized = minimized ? 'false' : 'true'
     })
   }
 

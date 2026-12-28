@@ -7,8 +7,9 @@
   --logo-outline: #1d4ed8;
   --logo-branch: #0ea5e9;
   position: fixed;
-  right: 16px;
-  bottom: 16px;
+  top: var(--top, 58%);
+  right: 0;
+  transform: translateY(-50%);
   z-index: 2147483647;
 }
 
@@ -32,11 +33,12 @@
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
-  height: 44px;
+  height: 48px;
   margin: 0;
-  padding: 5px;
+  padding: 7px 8px;
   border: 1px solid var(--pill-edge);
-  border-radius: 22px;
+  border-right: 0;
+  border-radius: 18px 0 0 18px;
   outline: none;
   background: var(--pill-glass);
   color: var(--pill-text);
@@ -44,13 +46,14 @@
   -webkit-backdrop-filter: blur(16px) saturate(150%);
   backdrop-filter: blur(16px) saturate(150%);
   cursor: pointer;
+  touch-action: none;
+  user-select: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
 .content_pill:not(.content_pill_static):hover {
   border-color: #6366f1;
   box-shadow: 0 14px 32px -10px var(--pill-glow), inset 0 1px 0 rgb(255 255 255 / 20%);
-  transform: translateY(-2px);
 }
 
 .content_pill:not(.content_pill_static):active {
@@ -83,11 +86,21 @@
   transition: max-width 0.32s ease, padding 0.32s ease, opacity 0.2s ease;
 }
 
-/* While the side panel is open the button is only the logo. Its text comes back on hover. */
-.content_pill[data-minimized='true']:not(:hover, :focus-visible) .content_pill_text {
+/* At rest only the logo shows, so the page stays free. The text opens on hover and focus. */
+.content_pill:not(:hover, :focus-visible) .content_pill_text {
   max-width: 0;
   padding: 0;
   opacity: 0;
+}
+
+.is_moving .content_pill {
+  cursor: grabbing;
+}
+
+@media print {
+  .content_script {
+    display: none;
+  }
 }
 
 /* The gecko build renders this hint in place of the pill, so it must not read
@@ -100,9 +113,5 @@
   .content_pill,
   .content_pill_text {
     transition: none;
-  }
-
-  .content_pill:not(.content_pill_static):hover {
-    transform: none;
   }
 }
