@@ -383,7 +383,7 @@ export default function SidebarApp() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-background text-foreground">
+    <div className="al-shell">
       {/* Header */}
       <header className="flex items-center justify-between border-b border-border bg-sidebar px-3 py-2">
         <div className="flex items-center gap-2">
