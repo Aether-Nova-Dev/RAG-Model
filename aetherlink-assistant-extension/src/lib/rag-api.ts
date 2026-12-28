@@ -34,6 +34,12 @@ export interface MoodleResource {
 const DEFAULT_FRONTEND_URL = "http://localhost:3000";
 const DEFAULT_BACKEND_URL = "http://127.0.0.1:8000";
 
+function normalizeUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+}
+
 export async function getRagConfig() {
   const saved = await chrome.storage.local.get([
     "ragFrontendUrl",
@@ -44,8 +50,8 @@ export async function getRagConfig() {
     "ragUser",
   ]);
   return {
-    frontendUrl: (saved.ragFrontendUrl || DEFAULT_FRONTEND_URL).replace(/\/+$/, ""),
-    backendUrl: (saved.ragUrl || DEFAULT_BACKEND_URL).replace(/\/+$/, ""),
+    frontendUrl: normalizeUrl(saved.ragFrontendUrl || DEFAULT_FRONTEND_URL),
+    backendUrl: normalizeUrl(saved.ragUrl || DEFAULT_BACKEND_URL),
     token: saved.ragToken || "",
     refreshToken: saved.ragRefreshToken || "",
     collectionId: saved.ragCollectionId || "",
