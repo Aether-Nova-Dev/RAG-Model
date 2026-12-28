@@ -115,7 +115,11 @@ export default function AskPanel(props: AskPanelProps) {
               <select className="al-field" value={selectedDocumentId} onChange={(e) => props.onSelectDocument(e.target.value)} aria-label="File">
                 <option value="">Every file here</option>
                 {documents
-                  .filter((d) => fileState(d) === 'ready')
+                  .filter(
+                    (d) =>
+                      fileState(d) === 'ready' &&
+                      (visibility === 'all' || (d.visibility ?? 'private') === visibility),
+                  )
                   .map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.filename}

@@ -208,16 +208,25 @@ export async function uploadLocalFile(
 
 export async function askRag(
   query: string,
-  options: { collectionId?: string; documentId?: string; visibility?: "private" | "public" | "all" } = {},
+  options: {
+    collectionId?: string;
+    documentId?: string;
+    visibility?: "private" | "public" | "all";
+    signal?: AbortSignal;
+  } = {},
 ): Promise<string> {
+  const include_private = options.visibility !== "public";
+  const include_public = options.visibility !== "private";
   const res = await ragFetch("/api/v1/chat/ask", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    signal: options.signal,
     body: JSON.stringify({
       question: query,
+      include_private,
+      include_public,
       ...(options.collectionId ? { collection_ids: [options.collectionId] } : {}),
       ...(options.documentId ? { document_ids: [options.documentId] } : {}),
-      ...(options.visibility && options.visibility !== "all" ? { visibility: options.visibility } : {}),
     }),
   });
   if (!res.ok) {
@@ -529,7 +538,7 @@ export async function openDocumentInTab(documentId: string): Promise<void> {
 
 export async function renameCollection(collectionId: string, name: string): Promise<void> {
   const res = await ragFetch(`/api/v1/collections/${collectionId}`, {
-    method: "PATCH",
+    method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name }),
   });

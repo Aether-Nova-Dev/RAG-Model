@@ -76,6 +76,14 @@ export default function SidebarApp() {
   useEffect(() => setSelectedDocumentId(""), [isSignedIn, selectedCollectionId]);
 
   useEffect(() => {
+    if (!selectedDocumentId || chatVisibility === "all") return;
+    const doc = scopeDocs.find((d) => d.id === selectedDocumentId);
+    if (doc && (doc.visibility ?? "private") !== chatVisibility) {
+      setSelectedDocumentId("");
+    }
+  }, [chatVisibility, scopeDocs, selectedDocumentId]);
+
+  useEffect(() => {
     if (!isSignedIn) return;
     fetchConversations().then((remote) => {
       if (remote.length === 0) return;
@@ -321,13 +329,14 @@ export default function SidebarApp() {
   }
 
   const liveVoice = useLiveVoice({
-    ask: async (question, { onToken }) => {
+    ask: async (question, { onToken, signal }) => {
       setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", content: question }]);
       try {
         const answer = await askRag(question, {
           collectionId: selectedCollectionId || undefined,
           documentId: selectedDocumentId || undefined,
           visibility: chatVisibility,
+          signal,
         });
         setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: "assistant", content: answer }]);
         onToken(answer);
