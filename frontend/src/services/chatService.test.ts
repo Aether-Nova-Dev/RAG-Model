@@ -51,6 +51,32 @@ describe('chatService.ask', () => {
     expect(JSON.parse(init.body)).toEqual({ question: 'hi' });
   });
 
+  it('includes collection_ids and document_ids when provided and omits empty arrays', async () => {
+    fetchMock.mockImplementation(async () =>
+      new Response(JSON.stringify(final), { headers: { 'Content-Type': 'application/json' } }),
+    );
+
+    await ask({
+      question: 'scoped',
+      collection_ids: ['col-1'],
+      document_ids: ['doc-1'],
+    });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      question: 'scoped',
+      collection_ids: ['col-1'],
+      document_ids: ['doc-1'],
+    });
+
+    await ask({
+      question: 'unscoped',
+      collection_ids: [],
+      document_ids: [],
+    });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      question: 'unscoped',
+    });
+  });
+
   it('emits SSE status stages via onStatus before streaming tokens', async () => {
     const done = `event: done\ndata: ${JSON.stringify({ ...final, intent: 'document_query', answer_source: 'documents', timings_ms: { total: 420 } })}\n\n`;
     fetchMock.mockResolvedValue(

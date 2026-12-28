@@ -9,11 +9,13 @@ import {
 import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
+  ChevronDown,
   MessageSquarePlus,
   Check,
   Copy,
   FileCheck,
   FileText,
+  Folder,
   Globe,
   Lock,
   PanelLeft,
@@ -50,10 +52,11 @@ import LiveVoiceOverlay from '../components/voice/LiveVoiceOverlay';
 import type { LiveAskFn, LiveAskResult } from '../hooks/useLiveVoice';
 import type { WorkspaceContextValue } from '../layouts/AppLayout';
 import { ask, ChatError, getConversation } from '../services/chatService';
+import { listCollections } from '../services/collectionService';
 import { getDocument, isViewableDocument, listDocuments } from '../services/documentService';
 import { session } from '../services/session';
 import { playSound } from '../services/sounds';
-import type { ChatAnswer, ChatSource, ConversationMessage, Document } from '../types';
+import type { ChatAnswer, ChatSource, Collection, ConversationMessage, Document } from '../types';
 
 const QUESTION_MAX = 4000;
 const SCOPE_WARNING = 'Select Private Docs, Public Knowledge, or @mention a document to ask.';
@@ -139,6 +142,9 @@ export default function ChatPage() {
   const [loadingThread, setLoadingThread] = useState(false);
 
   const [docs, setDocs] = useState<Document[]>([]);
+  const [collections, setCollections] = useState<Collection[]>([]);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string>('');
+  const [selectedDocumentId, setSelectedDocumentId] = useState<string>('');
   const initialAskDoc = (location.state as { askDoc?: string } | null)?.askDoc;
   const [input, setInput] = useState(() => (initialAskDoc ? `@${initialAskDoc} ` : ''));
   const [includePrivate, setIncludePrivate] = useState(true);
@@ -192,6 +198,9 @@ export default function ChatPage() {
     listDocuments()
       .then(setDocs)
       .catch(() => setDocs([]));
+    listCollections()
+      .then(setCollections)
+      .catch(() => setCollections([]));
   }, []);
 
   const matchedInspectorDoc = useMemo(
@@ -274,6 +283,26 @@ export default function ChatPage() {
   }, [turns.length, lastTurnText]);
 
   const indexedDocs = useMemo(() => docs.filter((d) => d.status === 'indexed'), [docs]);
+  const scopedDocs = useMemo(
+    () =>
+      indexedDocs.filter((d) => {
+        const matchesVisibility =
+          (d.visibility === 'private' && includePrivate) ||
+          (d.visibility === 'public' && includePublic);
+        if (!matchesVisibility) return false;
+        if (selectedCollectionId && d.collection_id !== selectedCollectionId) {
+          return false;
+        }
+        return true;
+      }),
+    [indexedDocs, includePrivate, includePublic, selectedCollectionId],
+  );
+
+  useEffect(() => {
+    if (selectedDocumentId && !scopedDocs.some((d) => d.id === selectedDocumentId)) {
+      setSelectedDocumentId('');
+    }
+  }, [scopedDocs, selectedDocumentId]);
   const mentionItems = useMemo<PromptComposerItem[]>(
     () =>
       indexedDocs.map((d) => ({
@@ -354,6 +383,8 @@ export default function ChatPage() {
             conversation_id: conversationId ?? undefined,
             include_private: includePrivate,
             include_public: includePublic,
+            ...(selectedCollectionId ? { collection_ids: [selectedCollectionId] } : {}),
+            ...(selectedDocumentId ? { document_ids: [selectedDocumentId] } : {}),
           },
           {
             signal: controller.signal,
@@ -408,7 +439,17 @@ export default function ChatPage() {
       }
       return true;
     },
-    [conversationId, includePrivate, includePublic, indexedDocs, navigate, outlet, stopReading],
+    [
+      conversationId,
+      includePrivate,
+      includePublic,
+      indexedDocs,
+      navigate,
+      outlet,
+      selectedCollectionId,
+      selectedDocumentId,
+      stopReading,
+    ],
   );
 
   // Live voice asks through the same pipeline, so its turns land in this conversation.
@@ -700,6 +741,51 @@ export default function ChatPage() {
                 <Globe size={12} />
                 <span>Public Knowledge</span>
               </button>
+              <label
+                className={`ws-scope-chip ws-scope-select-wrap${selectedCollectionId ? ' ws-scope-chip--on' : ''}`}
+                title="Scope to collection"
+              >
+                <Folder size={12} aria-hidden="true" />
+                <select
+                  className="ws-scope-select"
+                  aria-label="Collection scope"
+                  value={selectedCollectionId}
+                  onChange={(e) => {
+                    setSelectedCollectionId(e.target.value);
+                    setSelectedDocumentId('');
+                  }}
+                >
+                  <option value="">All collections</option>
+                  {collections.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={11} className="ws-scope-select__caret" aria-hidden="true" />
+              </label>
+              <label
+                className={`ws-scope-chip ws-scope-select-wrap${selectedDocumentId ? ' ws-scope-chip--on' : ''}`}
+                title="Scope to file"
+              >
+                <FileText size={12} aria-hidden="true" />
+                <select
+                  className="ws-scope-select"
+                  aria-label="File scope"
+                  value={selectedDocumentId}
+                  onChange={(e) => setSelectedDocumentId(e.target.value)}
+                >
+                  <option value="">
+                    {selectedCollectionId ? 'All files in collection' : 'All files'}
+                  </option>
+                  {scopedDocs.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.filename}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={11} className="ws-scope-select__caret" aria-hidden="true" />
+              </label>
             </div>
           }
           actions={

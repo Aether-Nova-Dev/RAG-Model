@@ -5,6 +5,8 @@ export interface ChatAskRequest {
   conversation_id?: string | null;
   include_public?: boolean;
   include_private?: boolean;
+  collection_ids?: string[];
+  document_ids?: string[];
 }
 
 export interface ChatSource {

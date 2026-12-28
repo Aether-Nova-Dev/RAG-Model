@@ -428,4 +428,150 @@ describe('redesigned chat workspace', () => {
     expect(await screen.findByText('Paris is the capital of France.')).toBeInTheDocument();
     expect(screen.getByText('General answer · not from your documents')).toBeInTheDocument();
   });
+
+  it('scopes chat requests by Collection and File, filters files by collection and visibility, and auto-clears ineligible files', async () => {
+    const fiuPrivate: Document = {
+      ...indexedDoc,
+      id: 'd-fiu-priv',
+      filename: 'FIU_Private.pdf',
+      visibility: 'private',
+      collection_id: 'col-fiu',
+    };
+    const fiuPublic: Document = {
+      ...indexedDoc,
+      id: 'd-fiu-pub',
+      filename: 'FIU_Public.pdf',
+      visibility: 'public',
+      collection_id: 'col-fiu',
+    };
+    const mmiPrivate: Document = {
+      ...indexedDoc,
+      id: 'd-mmi-priv',
+      filename: 'MMI_Notes.pdf',
+      visibility: 'private',
+      collection_id: 'col-mmi',
+    };
+    const pendingDoc: Document = {
+      ...indexedDoc,
+      id: 'd-pending',
+      filename: 'Processing.pdf',
+      status: 'processing',
+      visibility: 'private',
+      collection_id: 'col-fiu',
+    };
+
+    vi.mocked(docService.listDocuments).mockResolvedValue([fiuPrivate, fiuPublic, mmiPrivate, pendingDoc]);
+    vi.mocked(colService.listCollections).mockResolvedValue([
+      { id: 'col-fiu', name: 'FIU', document_count: 2 },
+      { id: 'col-mmi', name: 'MMI', document_count: 1 },
+    ]);
+    vi.mocked(chatService.ask).mockResolvedValue({
+      conversation_id: 'c-scope',
+      message_id: 'm-scope',
+      answer: 'Scoped answer.',
+      sources: [],
+      insufficient: false,
+      uncertain: false,
+      uncertain_reason: null,
+      injection_detected: false,
+      comparison: null,
+    });
+
+    renderAt('/chat');
+
+    const collectionSelect = (await screen.findByLabelText('Collection scope')) as HTMLSelectElement;
+    const fileSelect = screen.getByLabelText('File scope') as HTMLSelectElement;
+
+    // Wait for collections and indexed docs to populate
+    await waitFor(() => {
+      expect(within(collectionSelect).getByRole('option', { name: 'FIU' })).toBeInTheDocument();
+      expect(within(fileSelect).getByRole('option', { name: 'MMI_Notes.pdf' })).toBeInTheDocument();
+    });
+    // Non-indexed docs are excluded
+    expect(within(fileSelect).queryByRole('option', { name: 'Processing.pdf' })).not.toBeInTheDocument();
+
+    // Select a file first, then switch collection -> file resets to "" and filters to FIU docs only
+    await userEvent.selectOptions(fileSelect, 'd-mmi-priv');
+    expect(fileSelect.value).toBe('d-mmi-priv');
+
+    await userEvent.selectOptions(collectionSelect, 'col-fiu');
+    expect(fileSelect.value).toBe('');
+    expect(within(fileSelect).getByRole('option', { name: 'All files in collection' })).toBeInTheDocument();
+    expect(within(fileSelect).getByRole('option', { name: 'FIU_Private.pdf' })).toBeInTheDocument();
+    expect(within(fileSelect).getByRole('option', { name: 'FIU_Public.pdf' })).toBeInTheDocument();
+    expect(within(fileSelect).queryByRole('option', { name: 'MMI_Notes.pdf' })).not.toBeInTheDocument();
+
+    // Select FIU_Private.pdf and ask -> passes both collection_ids and document_ids
+    await userEvent.selectOptions(fileSelect, 'd-fiu-priv');
+    const input = screen.getByLabelText(/Ask anything about your documents/i);
+    await userEvent.type(input, 'Check syllabus{enter}');
+
+    await waitFor(() => {
+      expect(chatService.ask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          question: 'Check syllabus',
+          include_private: true,
+          include_public: true,
+          collection_ids: ['col-fiu'],
+          document_ids: ['d-fiu-priv'],
+        }),
+        expect.any(Object),
+      );
+    });
+
+    // Turn off Private Docs -> FIU_Private.pdf becomes ineligible and auto-clears
+    await userEvent.click(screen.getByRole('button', { name: /Private Docs/i }));
+    await waitFor(() => {
+      expect(fileSelect.value).toBe('');
+    });
+    expect(within(fileSelect).queryByRole('option', { name: 'FIU_Private.pdf' })).not.toBeInTheDocument();
+    expect(within(fileSelect).getByRole('option', { name: 'FIU_Public.pdf' })).toBeInTheDocument();
+
+    // Ask again -> passes collection_ids only, no document_ids
+    await userEvent.type(input, 'Public FIU question{enter}');
+    await waitFor(() => {
+      const lastCallArg = vi.mocked(chatService.ask).mock.calls[1][0];
+      expect(lastCallArg).toMatchObject({
+        question: 'Public FIU question',
+        include_private: false,
+        include_public: true,
+        collection_ids: ['col-fiu'],
+      });
+      expect(lastCallArg.document_ids).toBeUndefined();
+    });
+  });
+
+  it('still allows @filename mention when both Private and Public are toggled off', async () => {
+    vi.mocked(chatService.ask).mockResolvedValue({
+      conversation_id: 'c-mention',
+      message_id: 'm-mention',
+      answer: 'Mentioned answer.',
+      sources: [],
+      insufficient: false,
+      uncertain: false,
+      uncertain_reason: null,
+      injection_detected: false,
+      comparison: null,
+    });
+
+    renderAt('/chat');
+    await screen.findByRole('button', { name: /Summarize Handbook\.pdf/i });
+
+    await userEvent.click(screen.getByRole('button', { name: /Private Docs/i }));
+    await userEvent.click(screen.getByRole('button', { name: /Public Knowledge/i }));
+
+    const input = screen.getByLabelText(/Ask anything about your documents/i);
+    await userEvent.type(input, 'What is in @Handbook.pdf?{enter}');
+
+    await waitFor(() => {
+      expect(chatService.ask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          question: 'What is in @Handbook.pdf?',
+          include_private: false,
+          include_public: false,
+        }),
+        expect.any(Object),
+      );
+    });
+  });
 });

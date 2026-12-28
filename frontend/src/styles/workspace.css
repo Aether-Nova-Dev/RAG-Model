@@ -745,6 +745,43 @@
   border-color: var(--ws-border-strong);
 }
 
+.ws-scope-select-wrap {
+  padding: 0 8px 0 9px;
+  max-width: 210px;
+}
+
+.ws-scope-select-wrap:focus-within {
+  border-color: var(--ws-violet);
+}
+
+.ws-scope-select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 2px 4px 0;
+  cursor: pointer;
+  outline: none;
+  min-width: 0;
+  max-width: 155px;
+  text-overflow: ellipsis;
+}
+
+.ws-scope-select option {
+  background: var(--ws-surface);
+  color: var(--ws-text);
+}
+
+.ws-scope-select__caret {
+  flex-shrink: 0;
+  opacity: 0.65;
+  pointer-events: none;
+}
+
 .ws-composer__input {
   width: 100%;
   border: 0;
