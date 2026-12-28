@@ -20,7 +20,7 @@ import re
 import time
 import uuid
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, AsyncIterator, Optional, Sequence
+from typing import TYPE_CHECKING, AsyncIterator, Collection, Optional, Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -91,9 +91,12 @@ async def retrieve(
     include_public: bool = True,
     include_private: bool = True,
     n_results: int | None = None,
-    document_ids: Optional[Sequence[str]] = None,
+    document_ids: Optional[Collection[str]] = None,
     fallback_ordered: bool = False,
+    relax_distance: bool = False,
 ) -> list[Passage]:
+    if document_ids is not None and len(document_ids) == 0:
+        return []
     top_k = n_results or settings.QA_RETRIEVAL_K
     active = get_search_settings()
     if active.is_default:
@@ -173,7 +176,7 @@ async def retrieve(
         document_ids=document_ids,
     )
     relevant = _relevant(hits, max_distance=max_distance)
-    if not relevant and hits and (_is_broad_summary_query(question) or document_ids or fallback_ordered):
+    if not relevant and hits and (_is_broad_summary_query(question) or relax_distance or fallback_ordered):
         return _ordered_hits(hits, top_k)
     return relevant
 
@@ -361,6 +364,8 @@ async def prepare(
     *,
     decision: Optional[query_intent.IntentDecision] = None,
     history: Sequence[Turn] = (),
+    scoped_document_ids: Optional[frozenset[str]] = None,
+    explicit_document_scope: bool = False,
 ) -> PreparedQuestion:
     if decision is None:
         decision = await query_intent.route_query(
@@ -370,6 +375,7 @@ async def prepare(
             history=history,
             include_public=include_public,
             include_private=include_private,
+            scoped_document_ids=scoped_document_ids,
         )
     base_timings = _merge_timings(None, router_ms=decision.took_ms)
 
@@ -386,8 +392,10 @@ async def prepare(
         # Document-first RAG guard: the intent router only sees filenames, not document contents.
         # If the user's accessible documents actually contain strong matching evidence (e.g. a
         # literal quote like "Alice was beginning to get very tired"), answer from their documents.
-        if (include_public or include_private) and (
-            decision.inventory is None or decision.inventory.has_documents
+        if (
+            (include_public or include_private)
+            and (scoped_document_ids is None or len(scoped_document_ids) > 0)
+            and (decision.inventory is None or decision.inventory.has_documents)
         ):
             t0 = time.perf_counter()
             doc_hits = await retrieve(
@@ -397,6 +405,7 @@ async def prepare(
                 include_public,
                 include_private,
                 n_results=settings.QA_RETRIEVAL_K,
+                document_ids=scoped_document_ids,
             )
             retrieval_ms = (time.perf_counter() - t0) * 1000
             if doc_hits:
@@ -413,11 +422,34 @@ async def prepare(
     if decision.intent == query_intent.QueryIntent.OUT_OF_SCOPE:
         return prepare_out_of_scope(question, conversation_id, timings_ms=base_timings)
 
+    # Fail-closed empty scope: never fall back to unscoped retrieval.
+    if scoped_document_ids is not None and len(scoped_document_ids) == 0:
+        prepared = prepare_from_passages(question, [], conversation_id)
+        prepared.timings_ms = _merge_timings(base_timings, retrieval_ms=0.0)
+        return prepared
+
+    hard_visibility_boundary = scoped_document_ids is not None or include_public or include_private
+    mention_include_public = include_public if hard_visibility_boundary else True
+    mention_include_private = include_private if hard_visibility_boundary else True
+
     mentioned_ids, cleaned_question, has_priv, has_pub = await query_intent.resolve_mentioned_documents(
-        db, user_id, question
+        db,
+        user_id,
+        question,
+        include_public=mention_include_public,
+        include_private=mention_include_private,
+        scoped_document_ids=scoped_document_ids,
     )
-    eff_include_private = include_private or has_priv
-    eff_include_public = include_public or has_pub
+    if scoped_document_ids is not None:
+        mentioned_ids = [doc_id for doc_id in mentioned_ids if doc_id in scoped_document_ids]
+
+    if hard_visibility_boundary:
+        eff_include_private = include_private
+        eff_include_public = include_public
+    else:
+        eff_include_private = include_private or has_priv
+        eff_include_public = include_public or has_pub
+
     target_ids = list(mentioned_ids)
     search_query = decision.retrieval_query(cleaned_question if mentioned_ids else question)
 
@@ -429,20 +461,29 @@ async def prepare(
     prev_q = _last_user_question(history) if is_followup else None
     if prev_q:
         prev_ids, prev_cleaned, prev_priv, prev_pub = await query_intent.resolve_mentioned_documents(
-            db, user_id, prev_q
+            db,
+            user_id,
+            prev_q,
+            include_public=mention_include_public,
+            include_private=mention_include_private,
+            scoped_document_ids=scoped_document_ids,
         )
+        if scoped_document_ids is not None:
+            prev_ids = [doc_id for doc_id in prev_ids if doc_id in scoped_document_ids]
         target_ids = prev_ids
-        eff_include_private = eff_include_private or prev_priv
-        eff_include_public = eff_include_public or prev_pub
+        if not hard_visibility_boundary:
+            eff_include_private = eff_include_private or prev_priv
+            eff_include_public = eff_include_public or prev_pub
         if not decision.standalone_query:
             search_query = f"{prev_cleaned}\n{question}"
 
     is_comp = multi_doc.is_comparison(search_query)
     fetch = settings.QA_MULTIDOC_FETCH if is_comp else settings.QA_RETRIEVAL_K
+    relax = bool(target_ids) or explicit_document_scope
     t0 = time.perf_counter()
     if is_comp and len(target_ids) == 1:
         # User asked to compare one named document against "other documents":
-        # fetch passages from the named document AND from all accessible documents.
+        # fetch passages from the named document AND from all in-scope documents.
         named_hits = await retrieve(
             db,
             user_id,
@@ -451,6 +492,7 @@ async def prepare(
             eff_include_private,
             n_results=max(2, fetch // 2),
             document_ids=target_ids,
+            relax_distance=True,
         )
         all_hits = await retrieve(
             db,
@@ -459,8 +501,9 @@ async def prepare(
             eff_include_public,
             eff_include_private,
             n_results=fetch,
-            document_ids=None,
+            document_ids=scoped_document_ids,
             fallback_ordered=True,
+            relax_distance=explicit_document_scope,
         )
         seen_ids = {p.chunk_id for p in named_hits}
         found = list(named_hits) + [p for p in all_hits if p.chunk_id not in seen_ids]
@@ -472,8 +515,9 @@ async def prepare(
             eff_include_public,
             eff_include_private,
             n_results=fetch,
-            document_ids=target_ids or None,
+            document_ids=target_ids if target_ids else scoped_document_ids,
             fallback_ordered=is_comp,
+            relax_distance=relax,
         )
     retrieval_ms = (time.perf_counter() - t0) * 1000
     prompt_question = search_query
@@ -483,7 +527,7 @@ async def prepare(
         prompt_question,
         found,
         conversation_id,
-        explicit_document=bool(target_ids) or is_comp,
+        explicit_document=bool(target_ids) or explicit_document_scope or is_comp,
         history=history if is_followup else (),
     )
     prepared.timings_ms = _merge_timings(base_timings, retrieval_ms=retrieval_ms)

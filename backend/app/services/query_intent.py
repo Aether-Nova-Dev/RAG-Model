@@ -158,6 +158,16 @@ class IntentDecision:
         return self.standalone_query or original_question
 
 
+def _parse_scoped_uuids(scoped_document_ids: frozenset[str]) -> list[uuid.UUID]:
+    parsed: list[uuid.UUID] = []
+    for doc_id in scoped_document_ids:
+        try:
+            parsed.append(uuid.UUID(str(doc_id)))
+        except ValueError:
+            continue
+    return parsed
+
+
 async def load_document_inventory(
     db: Optional[AsyncSession],
     user_id: uuid.UUID,
@@ -165,10 +175,19 @@ async def load_document_inventory(
     include_public: bool = True,
     include_private: bool = True,
     limit: Optional[int] = None,
+    scoped_document_ids: Optional[frozenset[str]] = None,
 ) -> DocumentInventory:
     """Return count and recent filenames of indexed documents readable by `user_id` under RLS."""
     if db is None or (not include_public and not include_private):
         return DocumentInventory()
+
+    scoped_uuids: Optional[list[uuid.UUID]] = None
+    if scoped_document_ids is not None:
+        if not scoped_document_ids:
+            return DocumentInventory(accessible_count=0, filenames=())
+        scoped_uuids = _parse_scoped_uuids(scoped_document_ids)
+        if not scoped_uuids:
+            return DocumentInventory(accessible_count=0, filenames=())
 
     max_names = limit if limit is not None else settings.ROUTER_DOC_LIST_LIMIT
     if include_private and include_public:
@@ -181,7 +200,10 @@ async def load_document_inventory(
     else:
         visibility_filter = Document.visibility == "public"
 
-    base_filter = and_(Document.status == "indexed", visibility_filter)
+    conditions = [Document.status == "indexed", visibility_filter]
+    if scoped_uuids is not None:
+        conditions.append(Document.id.in_(scoped_uuids))
+    base_filter = and_(*conditions)
     try:
         rows = (
             await db.execute(
@@ -246,6 +268,10 @@ async def resolve_mentioned_documents(
     db: Optional[AsyncSession],
     user_id: Optional[uuid.UUID],
     question: str,
+    *,
+    include_public: bool = True,
+    include_private: bool = True,
+    scoped_document_ids: Optional[frozenset[str]] = None,
 ) -> tuple[list[str], str, bool, bool]:
     """Resolve explicit document mentions against accessible indexed documents under RLS.
 
@@ -256,16 +282,36 @@ async def resolve_mentioned_documents(
     text = question or ""
     if db is None or user_id is None or not ("@" in text or _FILENAME_HINT.search(text)):
         return [], question, False, False
+    if not include_public and not include_private:
+        return [], question, False, False
 
-    visibility_filter = or_(
-        and_(Document.user_id == user_id, Document.visibility == "private"),
-        Document.visibility == "public",
-    )
+    scoped_uuids: Optional[list[uuid.UUID]] = None
+    if scoped_document_ids is not None:
+        if not scoped_document_ids:
+            return [], question, False, False
+        scoped_uuids = _parse_scoped_uuids(scoped_document_ids)
+        if not scoped_uuids:
+            return [], question, False, False
+
+    if include_private and include_public:
+        visibility_filter = or_(
+            and_(Document.user_id == user_id, Document.visibility == "private"),
+            Document.visibility == "public",
+        )
+    elif include_private:
+        visibility_filter = and_(Document.user_id == user_id, Document.visibility == "private")
+    else:
+        visibility_filter = Document.visibility == "public"
+
+    conditions = [Document.status == "indexed", visibility_filter]
+    if scoped_uuids is not None:
+        conditions.append(Document.id.in_(scoped_uuids))
+
     try:
         rows = (
             await db.execute(
                 select(Document.id, Document.filename, Document.visibility)
-                .where(and_(Document.status == "indexed", visibility_filter))
+                .where(and_(*conditions))
             )
         ).all()
     except Exception:
@@ -561,6 +607,7 @@ async def route_query(
     include_public: bool = True,
     include_private: bool = True,
     guest_mode: bool = False,
+    scoped_document_ids: Optional[frozenset[str]] = None,
 ) -> IntentDecision:
     """Classify the semantic intent of `question` using the LLM and balanced 4-mode policy."""
     if not settings.INTENT_ROUTER_ENABLED:
@@ -601,6 +648,7 @@ async def route_query(
                 user_id,
                 include_public=include_public,
                 include_private=include_private,
+                scoped_document_ids=scoped_document_ids,
             )
         else:
             inventory = DocumentInventory()

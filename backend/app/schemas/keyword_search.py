@@ -1,3 +1,4 @@
+import uuid
 from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
@@ -8,6 +9,8 @@ class KeywordSearchQuery(BaseModel):
     top_k: int = Field(default=5, ge=1, le=50)
     include_public: bool = True
     include_private: bool = True
+    collection_ids: Optional[list[uuid.UUID]] = Field(default=None, min_length=1, max_length=100)
+    document_ids: Optional[list[uuid.UUID]] = Field(default=None, min_length=1, max_length=100)
 
     @field_validator("query")
     @classmethod

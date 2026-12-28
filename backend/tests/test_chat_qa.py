@@ -1054,3 +1054,211 @@ def test_filename_hint_detects_bare_filenames_but_not_plain_questions():
 
     assert query_intent._FILENAME_HINT.search("Compare Test_OCR_document.jpg with the rest")
     assert not query_intent._FILENAME_HINT.search("what is the capital of France?")
+
+
+# ================================================================ Collection / Document / Visibility Scoping
+async def _upload_returning_id(
+    client, user: User, content: bytes, name: str, visibility: str = "private", collection_id: str | None = None
+) -> str:
+    data = {"visibility": visibility}
+    if collection_id is not None:
+        data["collection_id"] = collection_id
+    r = await client.post(
+        "/api/v1/documents",
+        headers=_auth(user),
+        files={"file": (name, io.BytesIO(content), "text/plain")},
+        data=data,
+    )
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["status"] == "indexed", body
+    return body["id"]
+
+
+async def _create_collection(client, user: User, name: str) -> str:
+    r = await client.post("/api/v1/collections", headers=_auth(user), json={"name": name})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+@pytest.mark.parametrize("extra", [{"collection_ids": []}, {"document_ids": []}])
+async def test_chat_ask_rejects_empty_scope_lists(async_client, test_user, qa_env, extra):
+    r = await _ask(async_client, test_user, "hello", **extra)
+    assert r.status_code == 422
+
+
+async def test_chat_ask_foreign_or_missing_collection_returns_404_json_and_sse(
+    async_client, test_user, test_user_2, qa_env
+):
+    import uuid
+
+    foreign_col = await _create_collection(async_client, test_user_2, "SecretCol")
+    missing_col = str(uuid.uuid4())
+    for col_id in (foreign_col, missing_col):
+        r_json = await _ask(async_client, test_user, "what is the policy?", collection_ids=[col_id])
+        assert r_json.status_code == 404
+        assert r_json.json()["detail"] == "Collection not found"
+
+        r_sse = await _ask(
+            async_client,
+            test_user,
+            "what is the policy?",
+            collection_ids=[col_id],
+            headers={"Accept": "text/event-stream"},
+        )
+        assert r_sse.status_code == 404
+        assert r_sse.json()["detail"] == "Collection not found"
+
+
+async def test_chat_ask_collection_and_document_prefiltering_json_and_sse(
+    async_client, test_user, qa_env, monkeypatch
+):
+    fiu_col = await _create_collection(async_client, test_user, "FIU")
+    mmi_col = await _create_collection(async_client, test_user, "MMI")
+    fiu_id = await _upload_returning_id(
+        async_client,
+        test_user,
+        b"FIU course policy requires submitting assignments on Friday.",
+        "fiu_policy.txt",
+        collection_id=fiu_col,
+    )
+    mmi_id = await _upload_returning_id(
+        async_client,
+        test_user,
+        b"MMI lab policy requires wearing safety goggles on Monday.",
+        "mmi_policy.txt",
+        collection_id=mmi_col,
+    )
+
+    # JSON scoped to FIU collection
+    r = await _ask(async_client, test_user, "what is the course policy?", collection_ids=[fiu_col])
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert not body["insufficient"]
+    assert {s["document_name"] for s in body["sources"]} == {"fiu_policy.txt"}
+    assert "safety goggles" not in json.dumps(body).lower()
+
+    # SSE scoped to FIU collection
+    async def fake_stream(_messages):
+        yield "FIU policy applies [1]."
+
+    monkeypatch.setattr(llm, "stream", fake_stream)
+    r_sse = await _ask(
+        async_client,
+        test_user,
+        "what is the course policy?",
+        collection_ids=[fiu_col],
+        headers={"Accept": "text/event-stream"},
+    )
+    assert r_sse.status_code == 200
+    events = [block.split("\n", 1) for block in r_sse.text.strip().split("\n\n")]
+    done = json.loads(events[-1][1].removeprefix("data: "))
+    assert not done["insufficient"]
+    assert {s["document_name"] for s in done["sources"]} == {"fiu_policy.txt"}
+
+    # JSON scoped to explicit document_id
+    r_doc = await _ask(async_client, test_user, "what is the policy?", document_ids=[mmi_id])
+    assert r_doc.status_code == 200, r_doc.text
+    doc_body = r_doc.json()
+    assert not doc_body["insufficient"]
+    assert {s["document_name"] for s in doc_body["sources"]} == {"mmi_policy.txt"}
+
+    # Combined collection_ids + document_ids intersection
+    r_empty_inter = await _ask(
+        async_client, test_user, "what is the policy?", collection_ids=[fiu_col], document_ids=[mmi_id]
+    )
+    assert r_empty_inter.status_code == 200
+    assert r_empty_inter.json()["insufficient"] is True
+    assert r_empty_inter.json()["sources"] == []
+
+    r_match_inter = await _ask(
+        async_client, test_user, "what is the policy?", collection_ids=[fiu_col], document_ids=[fiu_id]
+    )
+    assert r_match_inter.status_code == 200
+    assert {s["document_name"] for s in r_match_inter.json()["sources"]} == {"fiu_policy.txt"}
+
+
+async def test_chat_ask_empty_owned_collection_fails_closed(async_client, test_user, qa_env):
+    await _upload_returning_id(async_client, test_user, A_PRIVATE, "handbook.txt")
+    empty_col = await _create_collection(async_client, test_user, "EmptyCol")
+
+    r = await _ask(
+        async_client,
+        test_user,
+        "report suspected data incident security desk",
+        collection_ids=[empty_col],
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["insufficient"] is True
+    assert body["sources"] == []
+    assert qa_env == []  # LLM never called for empty scope
+
+    r_sse = await _ask(
+        async_client,
+        test_user,
+        "report suspected data incident security desk",
+        collection_ids=[empty_col],
+        headers={"Accept": "text/event-stream"},
+    )
+    assert r_sse.status_code == 200
+    events = [block.split("\n", 1) for block in r_sse.text.strip().split("\n\n")]
+    done = json.loads(events[-1][1].removeprefix("data: "))
+    assert done["insufficient"] is True
+    assert done["sources"] == []
+
+
+async def test_chat_ask_visibility_and_mention_hard_boundary(async_client, test_user, qa_env):
+    fiu_col = await _create_collection(async_client, test_user, "FIU")
+    await _upload_returning_id(
+        async_client, test_user, A_PRIVATE, "private_handbook.txt", visibility="private", collection_id=fiu_col
+    )
+    await _upload_returning_id(
+        async_client, test_user, PUBLIC, "public_cafe.txt", visibility="public"
+    )
+
+    # Hard boundary: include_public=False blocks @public_cafe.txt
+    r_priv_only = await _ask(
+        async_client,
+        test_user,
+        "@public_cafe.txt when does the cafeteria open",
+        include_private=True,
+        include_public=False,
+    )
+    assert r_priv_only.status_code == 200
+    assert r_priv_only.json()["insufficient"] is True
+    assert r_priv_only.json()["sources"] == []
+
+    # Hard boundary: include_private=False blocks @private_handbook.txt
+    r_pub_only = await _ask(
+        async_client,
+        test_user,
+        "@private_handbook.txt report suspected data incident",
+        include_private=False,
+        include_public=True,
+    )
+    assert r_pub_only.status_code == 200
+    assert r_pub_only.json()["insufficient"] is True
+    assert r_pub_only.json()["sources"] == []
+
+    # Hard boundary: active collection_ids blocks @public_cafe.txt outside collection
+    r_col_bound = await _ask(
+        async_client,
+        test_user,
+        "@public_cafe.txt when does the cafeteria open",
+        collection_ids=[fiu_col],
+    )
+    assert r_col_bound.status_code == 200
+    assert all(s["document_name"] != "public_cafe.txt" for s in r_col_bound.json()["sources"])
+
+    # Unscoped web @mention exception: both visibility flags False + no collection/document scope
+    r_web_mention = await _ask(
+        async_client,
+        test_user,
+        "@private_handbook.txt report suspected data incident",
+        include_private=False,
+        include_public=False,
+    )
+    assert r_web_mention.status_code == 200
+    assert not r_web_mention.json()["insufficient"]
+    assert {s["document_name"] for s in r_web_mention.json()["sources"]} == {"private_handbook.txt"}

@@ -47,6 +47,10 @@ from backend.app.services.conversation_store import (
 )
 from backend.app.services.embedding import EmbeddingError
 from backend.app.services.llm import UNAVAILABLE, LLMError
+from backend.app.services.retrieval_filters import (
+    CollectionNotFoundError,
+    resolve_scoped_document_ids,
+)
 from backend.app.services.vector_store import DatabaseAuthorizationError, VectorStoreError
 
 logger = logging.getLogger(__name__)
@@ -138,6 +142,7 @@ async def _prepare_turn(
     conversation_id: uuid.UUID | None,
     include_public: bool,
     include_private: bool,
+    scoped_document_ids: frozenset[str] | None = None,
 ) -> tuple[query_intent.IntentDecision, list, str, str | None, float]:
     """Load recent history, run semantic routing, and handle disabled-router rewrite fallback."""
     history_limit = max(settings.ROUTER_HISTORY_TURNS, settings.CONVERSATION_HISTORY_TURNS)
@@ -155,6 +160,7 @@ async def _prepare_turn(
         history=history,
         include_public=include_public,
         include_private=include_private,
+        scoped_document_ids=scoped_document_ids,
     )
 
     # Unified router provides standalone_query in one LLM call; fall back to query_rewriter
@@ -182,6 +188,8 @@ async def _events(
     user_role: str,
     create_if_missing: bool,
     expected_wipe_epoch: int | None = None,
+    scoped_document_ids: frozenset[str] | None = None,
+    explicit_document_scope: bool = False,
 ) -> AsyncIterator[str]:
     t_start = time.perf_counter()
     message_id: uuid.UUID | None = None
@@ -198,6 +206,7 @@ async def _events(
                 conversation_id=conversation_id,
                 include_public=include_public,
                 include_private=include_private,
+                scoped_document_ids=scoped_document_ids,
             )
 
             is_doc_query = decision.intent == query_intent.QueryIntent.DOCUMENT_QUERY
@@ -214,6 +223,8 @@ async def _events(
                     include_private=include_private,
                     decision=decision,
                     history=history,
+                    scoped_document_ids=scoped_document_ids,
+                    explicit_document_scope=explicit_document_scope,
                 )
             except EmbeddingError:
                 yield _sse("error", {"detail": SEARCH_UNAVAILABLE})
@@ -299,6 +310,19 @@ async def ask(payload: ChatAskRequest, request: Request, current_user: CurrentUs
         except ConversationNotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
+    try:
+        scoped_document_ids = await resolve_scoped_document_ids(
+            db,
+            current_user.id,
+            collection_ids=payload.collection_ids,
+            document_ids=payload.document_ids,
+            include_public=payload.include_public,
+            include_private=payload.include_private,
+        )
+    except CollectionNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    explicit_document_scope = bool(payload.document_ids)
+
     await _enforce_chat_rate_limit(current_user.id)
 
     if "text/event-stream" in request.headers.get("accept", ""):
@@ -313,6 +337,8 @@ async def ask(payload: ChatAskRequest, request: Request, current_user: CurrentUs
                 user_role=current_user.role,
                 create_if_missing=create_if_missing,
                 expected_wipe_epoch=getattr(current_user, "wipe_epoch", None),
+                scoped_document_ids=scoped_document_ids,
+                explicit_document_scope=explicit_document_scope,
             ),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
@@ -327,6 +353,7 @@ async def ask(payload: ChatAskRequest, request: Request, current_user: CurrentUs
         conversation_id=payload.conversation_id,
         include_public=payload.include_public,
         include_private=payload.include_private,
+        scoped_document_ids=scoped_document_ids,
     )
 
     is_doc_query = decision.intent == query_intent.QueryIntent.DOCUMENT_QUERY
@@ -341,6 +368,8 @@ async def ask(payload: ChatAskRequest, request: Request, current_user: CurrentUs
             include_private=payload.include_private,
             decision=decision,
             history=history,
+            scoped_document_ids=scoped_document_ids,
+            explicit_document_scope=explicit_document_scope,
         )
     except EmbeddingError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=SEARCH_UNAVAILABLE) from exc
@@ -348,26 +377,6 @@ async def ask(payload: ChatAskRequest, request: Request, current_user: CurrentUs
         logger.exception("Q&A retrieval failed")
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=SEARCH_UNAVAILABLE) from exc
     retrieval_ms = _ms_since(t_retrieval) if is_doc_query else 0.0
-
-    if (payload.collection_ids or payload.document_ids) and prepared.passages:
-        from sqlalchemy import select as sa_select
-        from backend.app.models.document import Document
-
-        stmt = sa_select(Document.id)
-        if payload.document_ids:
-            stmt = stmt.where(Document.id.in_(payload.document_ids))
-        elif payload.collection_ids:
-            stmt = stmt.where(Document.collection_id.in_(payload.collection_ids))
-        allowed_ids = {str(r) for r in (await db.execute(stmt)).scalars().all()}
-        filtered = [p for p in prepared.passages if str(p.document_id) in allowed_ids]
-        if len(filtered) != len(prepared.passages):
-            prepared = qa.prepare_from_passages(
-                effective_question,
-                filtered,
-                conversation_id=prepared.conversation_id,
-                message_id=prepared.message_id,
-                history=history,
-            )
 
     try:
         result = await qa.answer(prepared)

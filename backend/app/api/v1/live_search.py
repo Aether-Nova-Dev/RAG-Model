@@ -28,6 +28,10 @@ from backend.app.services.embedding import EmbeddingError, embed_query
 from backend.app.services.hybrid_search import HybridHit, Thresholds, hybrid_search
 from backend.app.services.keyword_search import keyword_search
 from backend.app.services.live_search_limits import count_live_search
+from backend.app.services.retrieval_filters import (
+    CollectionNotFoundError,
+    resolve_scoped_document_ids,
+)
 from backend.app.services.system_settings import get_search_settings
 from backend.app.services.vector_store import (
     DatabaseAuthorizationError,
@@ -66,10 +70,17 @@ def snippet(text: str, terms: list[str], width: int = SNIPPET_CHARS) -> str:
     return ("…" if start > 0 else "") + flat[start:end].strip() + ("…" if end < len(flat) else "")
 
 
-async def _keyword_hits(db, user_id, payload: LiveSearchQuery, top_k: int) -> list[HybridHit]:
+async def _keyword_hits(
+    db,
+    user_id,
+    payload: LiveSearchQuery,
+    top_k: int,
+    document_ids: frozenset[str] | None = None,
+) -> list[HybridHit]:
     _, found = await keyword_search(
         db=db, user_id=user_id, query=payload.query, top_k=top_k,
         include_public=payload.include_public, include_private=payload.include_private,
+        document_ids=document_ids,
         complete_last_term=True,
     )
     return [
@@ -134,6 +145,18 @@ async def live_search_for_current_user(
     db: DbSession,
 ) -> LiveSearchResponse:
     started = time.perf_counter()
+    try:
+        scoped_document_ids = await resolve_scoped_document_ids(
+            db,
+            current_user.id,
+            collection_ids=payload.collection_ids,
+            document_ids=payload.document_ids,
+            include_public=payload.include_public,
+            include_private=payload.include_private,
+        )
+    except CollectionNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
     top_k = payload.limit * PASSAGES_PER_RESULT
     active = get_search_settings()
     if len(payload.query) < SEMANTIC_MIN_CHARS or active.search_mode == "keyword":
@@ -146,6 +169,17 @@ async def live_search_for_current_user(
     may_embed = await count_live_search(current_user.id, needs_embedding=needs_embedding)
     if needs_embedding and not may_embed:
         mode, note = "keyword", EMBEDDING_LIMIT_NOTE
+
+    if scoped_document_ids is not None and not scoped_document_ids:
+        took_ms = round((time.perf_counter() - started) * 1000, 2)
+        return LiveSearchResponse(
+            query=payload.query,
+            mode=mode,
+            took_ms=took_ms,
+            results=[],
+            message=note or "No matching documents.",
+        )
+
     try:
         hits = None
         if mode in ("hybrid", "semantic"):
@@ -160,6 +194,7 @@ async def live_search_for_current_user(
                         db=db, user_id=current_user.id, query=payload.query, query_embedding=embedding,
                         top_k=top_k, include_public=payload.include_public,
                         include_private=payload.include_private,
+                        document_ids=scoped_document_ids,
                         # Any keyword match counts (the user typed that word); semantic-only
                         # passages must be as similar as in normal retrieval.
                         thresholds=Thresholds(similarity=active.min_similarity, keyword=0.0),
@@ -170,6 +205,7 @@ async def live_search_for_current_user(
                         db=db, user_id=current_user.id, query_embedding=embedding,
                         n_results=top_k, include_public=payload.include_public,
                         include_private=payload.include_private,
+                        document_ids=scoped_document_ids,
                     )
                     close = [
                         hit for hit in sorted(vec_hits, key=lambda h: h.distance)
@@ -183,7 +219,7 @@ async def live_search_for_current_user(
                         for rank, chunk in enumerate(close, start=1)
                     ]
         if hits is None:
-            hits = await _keyword_hits(db, current_user.id, payload, top_k)
+            hits = await _keyword_hits(db, current_user.id, payload, top_k, document_ids=scoped_document_ids)
         best = _best_per_document(hits, payload.limit)
         owned = await _owned(db, current_user.id, [str(hit.chunk.metadata["document_id"]) for hit in best])
     except (VectorStoreError, DatabaseAuthorizationError) as exc:
