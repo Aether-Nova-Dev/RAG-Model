@@ -1,4 +1,4 @@
-import iconUrl from '../images/icon.png'
+import createLogo from './logo'
 
 // Named one by one so the bundler can fold each build down to a single
 // branch. waterfox and librewolf are gecko, and used to fall to chromium.
@@ -32,19 +32,13 @@ export default function createContentApp(): HTMLDivElement {
     })
   }
 
-  const img = document.createElement('img')
-  img.className = 'content_pill_logo'
-  img.src = iconUrl as unknown as string
-  img.alt = ''
-  img.setAttribute('aria-hidden', 'true')
-
   const text = document.createElement('span')
   text.className = 'content_pill_text'
   text.textContent = isFirefoxLike
     ? 'Use the toolbar icon to open the sidebar'
     : `Ask ${PRODUCT_NAME}`
 
-  pill.appendChild(img)
+  pill.appendChild(createLogo())
   pill.appendChild(text)
   container.appendChild(pill)
 

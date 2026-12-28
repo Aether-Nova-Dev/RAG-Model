@@ -3,6 +3,9 @@
   --pill-text: #0f172a;
   --pill-edge: rgb(79 70 229 / 28%);
   --pill-glow: rgb(79 70 229 / 38%);
+  --logo-tile: #f1f4fb;
+  --logo-outline: #1d4ed8;
+  --logo-branch: #0ea5e9;
   position: fixed;
   right: 16px;
   bottom: 16px;
@@ -15,6 +18,9 @@
     --pill-text: #f4f4f5;
     --pill-edge: rgb(129 140 248 / 40%);
     --pill-glow: rgb(0 0 0 / 65%);
+    --logo-tile: #0b0f17;
+    --logo-outline: #60a5fa;
+    --logo-branch: #38bdf8;
   }
 }
 
@@ -60,9 +66,13 @@
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 50%;
-  object-fit: cover;
 }
+
+.logo_tile { fill: var(--logo-tile); }
+.logo_outline { stroke: var(--logo-outline); }
+.logo_branch { stroke: var(--logo-branch); }
+.logo_apex { fill: var(--logo-tile); stroke: var(--logo-outline); }
+.logo_dot { fill: var(--logo-branch); }
 
 .content_pill_text {
   max-width: 280px;
