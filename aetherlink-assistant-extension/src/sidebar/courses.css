@@ -1,0 +1,269 @@
+/* Shared by the pages: order, small titles, the collection picker. */
+.al-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.al-stack > * {
+  flex: none;
+}
+
+.al-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  padding: 0 2px;
+}
+
+.al-section h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.al-count {
+  padding: 0 7px;
+  border-radius: 99px;
+  background: var(--hover);
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 19px;
+}
+
+.al-ok { color: var(--ok); }
+.al-bad { color: var(--destructive); }
+
+.al-picker {
+  display: grid;
+  gap: 5px;
+}
+
+.al-picker__label {
+  padding: 0 2px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.al-picker__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.al-picker__new,
+.al-picker__ok {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  background: var(--glass);
+}
+
+.al-picker__ok {
+  color: var(--ok);
+}
+
+.al-select {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.al-select select {
+  padding: 0 32px 0 34px;
+  appearance: none;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.al-select svg {
+  position: absolute;
+  top: 50%;
+  width: 15px;
+  height: 15px;
+  color: var(--muted-foreground);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.al-select__icon { left: 12px; }
+.al-select__arrow { right: 11px; }
+
+/* Course cards */
+.al-course {
+  overflow: hidden;
+}
+
+.al-course__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 6px;
+}
+
+.al-course__title {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px;
+  border-radius: 9px;
+  text-align: left;
+}
+
+.al-course__title:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+.al-course__title span {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.al-course__title strong {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.al-course__title small {
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+}
+
+.al-course__arrow {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--muted-foreground);
+  transition: transform 0.22s ease;
+}
+
+.al-course__arrow.is-open {
+  transform: rotate(90deg);
+}
+
+.al-course__progress {
+  display: grid;
+  gap: 6px;
+  padding: 0 14px 11px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.al-progress {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--hover);
+}
+
+.al-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--beam);
+  transition: width 0.4s ease;
+}
+
+.al-files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  padding: 5px;
+  border-top: 1px solid var(--border);
+}
+
+.al-files__item {
+  padding: 5px 6px 5px 9px;
+  border-radius: 10px;
+  transition: background 0.15s ease;
+}
+
+.al-files__item:hover {
+  background: var(--hover);
+}
+
+.al-files__item .al-bad,
+.al-files__item .al-files__why {
+  padding: 3px 0 2px 23px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.al-files__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.al-files__row > svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--muted-foreground);
+}
+
+.al-files__row a {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.al-files__row a:hover {
+  color: var(--accent-foreground);
+  text-decoration: underline;
+}
+
+.al-files__done {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ok);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.al-files__skipped {
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.al-files__item .al-files__why {
+  color: var(--muted-foreground);
+}
+
+.al-files__done svg {
+  width: 14px;
+  height: 14px;
+}
+
+.al-files__empty {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.al-files__empty svg {
+  width: 14px;
+  height: 14px;
+}

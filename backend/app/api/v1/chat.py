@@ -349,6 +349,26 @@ async def ask(payload: ChatAskRequest, request: Request, current_user: CurrentUs
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=SEARCH_UNAVAILABLE) from exc
     retrieval_ms = _ms_since(t_retrieval) if is_doc_query else 0.0
 
+    if (payload.collection_ids or payload.document_ids) and prepared.passages:
+        from sqlalchemy import select as sa_select
+        from backend.app.models.document import Document
+
+        stmt = sa_select(Document.id)
+        if payload.document_ids:
+            stmt = stmt.where(Document.id.in_(payload.document_ids))
+        elif payload.collection_ids:
+            stmt = stmt.where(Document.collection_id.in_(payload.collection_ids))
+        allowed_ids = {str(r) for r in (await db.execute(stmt)).scalars().all()}
+        filtered = [p for p in prepared.passages if str(p.document_id) in allowed_ids]
+        if len(filtered) != len(prepared.passages):
+            prepared = qa.prepare_from_passages(
+                effective_question,
+                filtered,
+                conversation_id=prepared.conversation_id,
+                message_id=prepared.message_id,
+                history=history,
+            )
+
     try:
         result = await qa.answer(prepared)
         total_ms = _ms_since(t_start)

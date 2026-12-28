@@ -18,6 +18,8 @@ class ChatAskRequest(BaseModel):
     conversation_id: Optional[uuid.UUID] = None
     include_public: bool = True
     include_private: bool = True
+    collection_ids: Optional[list[uuid.UUID]] = None
+    document_ids: Optional[list[uuid.UUID]] = None
 
 
 class ChatSource(BaseModel):
