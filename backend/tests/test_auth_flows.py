@@ -2,14 +2,17 @@
 and confirmation that retired legacy auth endpoints are gone."""
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 import uuid
 
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.api.v1 import auth as auth_api
+from backend.app.core.config import settings
 from backend.app.core.redis import set_redis_client
 from backend.app.core.security import (
     TokenValidationError,
@@ -18,10 +21,17 @@ from backend.app.core.security import (
     decode_access_token,
     decode_refresh_token,
 )
+from backend.app.models.audit import SecurityAuditLog
 from backend.app.models.user import User
-from backend.app.services.auth_state import _token_key
+from backend.app.services import audit_log
+from backend.app.services.auth_state import (
+    _sessions_key,
+    _token_key,
+    is_session_revoked,
+    revoke_all_sessions,
+)
 from backend.app.services.firebase_auth import FirebaseIdentity
-from backend.tests.conftest import purge_test_users
+from backend.tests.conftest import _CleanupSessionLocal, purge_test_users
 
 
 class _BrokenRedis:
@@ -222,3 +232,171 @@ async def test_protected_routes_fail_closed_503_when_redis_is_down(async_client,
         assert res.status_code == 503
     finally:
         await purge_test_users(user.id)
+
+
+# --- 4. Sign out of all devices (FR-118) ------------------------------------------------
+
+
+class _RedisWithoutWrites:
+    """Reads work (nothing revoked), writes fail: the cutoff cannot be stored."""
+
+    async def exists(self, *_args, **_kwargs):
+        return 0
+
+    async def get(self, *_args, **_kwargs):
+        return None
+
+    async def set(self, *_args, **_kwargs):
+        raise RedisConnectionError("redis down")
+
+
+class _RedisWithoutSessionReads:
+    """The blacklist check works, the session cutoff cannot be read."""
+
+    async def exists(self, *_args, **_kwargs):
+        return 0
+
+    async def get(self, *_args, **_kwargs):
+        raise RedisConnectionError("redis down")
+
+
+def _bearer(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def _clear_audit(*user_ids: uuid.UUID) -> None:
+    async with _CleanupSessionLocal() as session:
+        for uid in user_ids:
+            await session.execute(
+                text("DELETE FROM security_audit_log WHERE user_id = :uid"), {"uid": uid}
+            )
+        await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_logout_all_ends_every_session_of_the_user(async_client, db_session, monkeypatch):
+    user = await _make_firebase_user(db_session)
+    try:
+        laptop = (await _firebase_login(async_client, user, monkeypatch)).json()
+        phone = (await _firebase_login(async_client, user, monkeypatch)).json()
+
+        res = await async_client.post("/api/v1/auth/logout-all", headers=_bearer(laptop["access_token"]))
+        assert res.status_code == 200
+        assert res.json()["message"] == "Signed out of all devices."
+
+        # Every device is signed out, the one that asked included.
+        for device in (laptop, phone):
+            me = await async_client.get("/api/v1/users/me", headers=_bearer(device["access_token"]))
+            assert me.status_code == 401
+            refreshed = await async_client.post(
+                "/api/v1/auth/refresh", json={"refresh_token": device["refresh_token"]}
+            )
+            assert refreshed.status_code == 401
+
+        # Signing in again afterwards gives working tokens (iat has whole-second precision).
+        await asyncio.sleep(1.1)
+        fresh = (await _firebase_login(async_client, user, monkeypatch)).json()
+        assert (
+            await async_client.get("/api/v1/users/me", headers=_bearer(fresh["access_token"]))
+        ).status_code == 200
+        assert (
+            await async_client.post("/api/v1/auth/refresh", json={"refresh_token": fresh["refresh_token"]})
+        ).status_code == 200
+    finally:
+        await _clear_audit(user.id)
+        await purge_test_users(user.id)
+
+
+@pytest.mark.asyncio
+async def test_logout_all_does_not_sign_out_other_users(async_client, db_session):
+    alice = await _make_firebase_user(db_session)
+    bob = await _make_firebase_user(db_session)
+    try:
+        alice_access = create_access_token(alice.id, role=alice.role)
+        bob_access = create_access_token(bob.id, role=bob.role)
+        bob_refresh = create_refresh_token(bob.id)
+
+        res = await async_client.post("/api/v1/auth/logout-all", headers=_bearer(alice_access))
+        assert res.status_code == 200
+
+        assert (await async_client.get("/api/v1/users/me", headers=_bearer(bob_access))).status_code == 200
+        assert (
+            await async_client.post("/api/v1/auth/refresh", json={"refresh_token": bob_refresh})
+        ).status_code == 200
+    finally:
+        await _clear_audit(alice.id, bob.id)
+        await purge_test_users(alice.id, bob.id)
+
+
+@pytest.mark.asyncio
+async def test_logout_all_records_an_audit_event(async_client, db_session):
+    user = await _make_firebase_user(db_session)
+    try:
+        token = create_access_token(user.id, role=user.role)
+        assert (await async_client.post("/api/v1/auth/logout-all", headers=_bearer(token))).status_code == 200
+
+        async with _CleanupSessionLocal() as session:
+            events = (
+                await session.execute(
+                    select(SecurityAuditLog).where(
+                        SecurityAuditLog.user_id == user.id,
+                        SecurityAuditLog.event_type == audit_log.AUTH_SIGNED_OUT_EVERYWHERE,
+                    )
+                )
+            ).scalars().all()
+        assert len(events) == 1
+    finally:
+        await _clear_audit(user.id)
+        await purge_test_users(user.id)
+
+
+@pytest.mark.asyncio
+async def test_logout_all_requires_authentication(async_client):
+    assert (await async_client.post("/api/v1/auth/logout-all")).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_logout_all_fails_closed_503_when_the_cutoff_cannot_be_stored(async_client, db_session):
+    user = await _make_firebase_user(db_session)
+    token = create_access_token(user.id, role=user.role)
+    set_redis_client(_RedisWithoutWrites())
+    try:
+        res = await async_client.post("/api/v1/auth/logout-all", headers=_bearer(token))
+        assert res.status_code == 503
+    finally:
+        await purge_test_users(user.id)
+
+
+@pytest.mark.asyncio
+async def test_protected_routes_fail_closed_503_when_the_session_cutoff_cannot_be_read(
+    async_client, db_session
+):
+    user = await _make_firebase_user(db_session)
+    token = create_access_token(user.id, role=user.role)
+    set_redis_client(_RedisWithoutSessionReads())
+    try:
+        assert (await async_client.get("/api/v1/users/me", headers=_bearer(token))).status_code == 503
+        refresh = create_refresh_token(user.id)
+        assert (
+            await async_client.post("/api/v1/auth/refresh", json={"refresh_token": refresh})
+        ).status_code == 503
+    finally:
+        await purge_test_users(user.id)
+
+
+@pytest.mark.asyncio
+async def test_session_cutoff_compares_issued_at_and_expires_with_the_longest_token(fake_redis):
+    user_id = uuid.uuid4()
+    assert await is_session_revoked(user_id, 1) is False  # never signed out everywhere
+
+    cutoff = await revoke_all_sessions(user_id)
+    assert await is_session_revoked(user_id, cutoff - 60) is True
+    assert await is_session_revoked(user_id, cutoff) is True  # same second: refused (safe side)
+    assert await is_session_revoked(user_id, cutoff + 1) is False
+
+    longest = max(settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60, settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400)
+    ttl = await fake_redis.ttl(_sessions_key(user_id))
+    assert longest < ttl <= longest + 60
+
+    await fake_redis.set(_sessions_key(user_id), "not-a-number")
+    assert await is_session_revoked(user_id, cutoff + 1) is True  # unreadable cutoff fails closed

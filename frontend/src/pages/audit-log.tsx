@@ -54,6 +54,7 @@ const EXTRA_EVENT_LABELS: Record<string, string> = {
   auth_login_succeeded: 'Signed in',
   auth_login_rejected: 'Sign-in refused',
   auth_logout: 'Signed out',
+  auth_signed_out_everywhere: 'Signed out of all devices',
   auth_signup_succeeded: 'Account created',
   account_deleted: 'Account deleted',
   user_quarantined: 'User quarantined',
