@@ -194,6 +194,7 @@ async def _events(
     scoped_document_ids: frozenset[str] | None = None,
     explicit_document_scope: bool = False,
     scope_context: ScopeContext | None = None,
+    collection_id: uuid.UUID | None = None,
 ) -> AsyncIterator[str]:
     t_start = time.perf_counter()
     message_id: uuid.UUID | None = None
@@ -258,7 +259,11 @@ async def _events(
                     "total_ms": total_ms,
                 }
                 value = value.model_copy(
-                    update={"rewritten_question": rewritten_question, "timings_ms": timings_ms}
+                    update={
+                        "rewritten_question": rewritten_question,
+                        "timings_ms": timings_ms,
+                        "collection_id": collection_id,
+                    }
                 )
                 async with _open_rls_session(request, user_id, user_role) as stream_db:
                     async with user_advisory_lock(
@@ -284,6 +289,7 @@ async def _events(
                             question=question,  # what the user typed, not the rewrite
                             answer=value,
                             create_if_missing=create_if_missing,
+                            collection_id=collection_id,
                         )
                 _log_chat_summary("sse", value, timings_ms)
                 yield _sse("done", value.model_dump(mode="json"))
@@ -305,9 +311,12 @@ async def ask(payload: ChatAskRequest, request: Request, current_user: CurrentUs
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Question is empty.")
 
     create_if_missing = payload.conversation_id is None
+    effective_collection_ids: list[uuid.UUID] | None = payload.collection_ids
+    effective_collection_id: uuid.UUID | None = None
+
     if payload.conversation_id is not None:
         try:
-            await conversation_store.require_owned_conversation(
+            existing_conversation = await conversation_store.require_owned_conversation(
                 db,
                 current_user.id,
                 payload.conversation_id,
@@ -316,11 +325,33 @@ async def ask(payload: ChatAskRequest, request: Request, current_user: CurrentUs
         except ConversationNotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
+        if existing_conversation.collection_id is not None:
+            if payload.collection_ids is not None and set(payload.collection_ids) != {
+                existing_conversation.collection_id
+            }:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This conversation is locked to its collection. Start a new chat to switch collections.",
+                )
+            effective_collection_ids = [existing_conversation.collection_id]
+            effective_collection_id = existing_conversation.collection_id
+        else:
+            if payload.collection_ids is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="This conversation is scoped to all documents. Start a new chat to scope to a specific collection.",
+                )
+            effective_collection_ids = None
+            effective_collection_id = None
+    elif payload.collection_ids is not None:
+        unique_cids = list(dict.fromkeys(payload.collection_ids))
+        effective_collection_id = unique_cids[0] if len(unique_cids) == 1 else None
+
     try:
         scoped_document_ids, scope_context = await resolve_scope_context(
             db,
             current_user.id,
-            collection_ids=payload.collection_ids,
+            collection_ids=effective_collection_ids,
             document_ids=payload.document_ids,
             include_public=payload.include_public,
             include_private=payload.include_private,
@@ -346,6 +377,7 @@ async def ask(payload: ChatAskRequest, request: Request, current_user: CurrentUs
                 scoped_document_ids=scoped_document_ids,
                 explicit_document_scope=explicit_document_scope,
                 scope_context=scope_context,
+                collection_id=effective_collection_id,
             ),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
@@ -397,7 +429,11 @@ async def ask(payload: ChatAskRequest, request: Request, current_user: CurrentUs
             "total_ms": total_ms,
         }
         result = result.model_copy(
-            update={"rewritten_question": rewritten_question, "timings_ms": timings_ms}
+            update={
+                "rewritten_question": rewritten_question,
+                "timings_ms": timings_ms,
+                "collection_id": effective_collection_id,
+            }
         )
         async with user_advisory_lock(current_user.id, exclusive=False, bind=db.get_bind()):
             await require_active_user_for_mutation(db, current_user)
@@ -423,6 +459,7 @@ async def ask(payload: ChatAskRequest, request: Request, current_user: CurrentUs
                 question=question,
                 answer=result,
                 create_if_missing=create_if_missing,
+                collection_id=effective_collection_id,
             )
         _log_chat_summary("json", result, timings_ms)
         return result

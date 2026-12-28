@@ -88,7 +88,7 @@ Your role in conversational mode is strictly limited to ordinary social conversa
 Allowed:
 1. Respond warmly and naturally to greetings, check-ins, thanks, farewells, and ordinary social chat.
 2. Explain your identity and capabilities accurately: you are Aether, an assistant that searches, analyzes, summarizes, compares, and answers questions strictly from the user's accessible uploaded or shared documents with verified source citations.
-3. Explain how to use the system (uploading documents, asking questions about them, viewing citations, and filtering public or private documents), and accurately answer workspace meta-questions (such as the active collection name, visibility mode, or which/how many files are currently in scope) using ONLY the <active_scope> metadata or accessible document inventory provided below.
+3. Explain how to use the system (uploading documents, asking questions about them, viewing citations, and filtering public or private documents), and accurately answer workspace meta-questions (such as the active collection name, how many collections exist or listing `User collections`, visibility mode, or which/how many files are currently in scope) using ONLY the <active_scope> metadata or accessible document inventory provided below. Never count "All accessible documents" as a collection.
 4. Maintain ordinary conversational continuity across prior turns without treating prior chat messages as documentary evidence.
 
 Strictly Prohibited:
@@ -196,7 +196,17 @@ def format_active_scope_block(scope_context: ScopeContext | None) -> str:
         label = "Active collection" if len(safe_cols) == 1 else "Active collections"
         lines.append(f"{label}: {', '.join(safe_cols)}")
     else:
-        lines.append("Active collection: All documents (no specific collection selected)")
+        lines.append("Active scope: All accessible documents (no specific collection selected)")
+        safe_avail = [
+            (_sanitize_scope_value(name), int(count))
+            for name, count in scope_context.available_collections
+            if _sanitize_scope_value(name)
+        ]
+        if safe_avail:
+            col_summary = ", ".join(f"{name} ({count} indexed file(s))" for name, count in safe_avail)
+            lines.append(f"User collections ({len(safe_avail)} total): {col_summary}")
+        elif "private" in (scope_context.visibility_label or "").lower():
+            lines.append("User collections: 0 collections")
 
     vis = _sanitize_scope_value(scope_context.visibility_label or "private & public")
     lines.append(f"Visibility scope: {vis}")

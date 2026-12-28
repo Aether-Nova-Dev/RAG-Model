@@ -34,6 +34,7 @@ class ScopeContext:
     total_documents: int = 0
     visibility_label: str = "private & public"
     explicit_document_names: tuple[str, ...] = ()
+    available_collections: tuple[tuple[str, int], ...] = ()
 
 
 def _visibility_label(include_private: bool, include_public: bool) -> str:
@@ -216,6 +217,31 @@ async def resolve_scope_context(
             ),
         )
 
+    available_collections: tuple[tuple[str, int], ...] = ()
+    if collection_ids is None and include_private:
+        col_rows = (
+            await db.execute(
+                select(Collection.name, func.count(Document.id).label("doc_count"))
+                .outerjoin(
+                    Document,
+                    and_(
+                        Document.collection_id == Collection.id,
+                        Document.user_id == user_id,
+                        Document.status == "indexed",
+                        Document.visibility == "private",
+                    ),
+                )
+                .where(Collection.user_id == user_id)
+                .group_by(Collection.id, Collection.name)
+                .order_by(func.lower(Collection.name))
+            )
+        ).all()
+        available_collections = tuple(
+            (cleaned, int(row.doc_count or 0))
+            for row in col_rows
+            if (cleaned := _clean_name(row.name))
+        )
+
     unique_document_ids: Optional[set[uuid.UUID]] = None
     if document_ids is not None:
         unique_document_ids = set(document_ids)
@@ -226,6 +252,7 @@ async def resolve_scope_context(
                 total_documents=0,
                 visibility_label=vis_label,
                 explicit_document_names=(),
+                available_collections=available_collections,
             )
 
     if include_private and include_public:
@@ -271,6 +298,7 @@ async def resolve_scope_context(
             total_documents=len(rows),
             visibility_label=vis_label,
             explicit_document_names=explicit_names,
+            available_collections=available_collections,
         )
 
     rows = (
@@ -288,6 +316,7 @@ async def resolve_scope_context(
             total_documents=0,
             visibility_label=vis_label,
             explicit_document_names=(),
+            available_collections=available_collections,
         )
     total_count = int(rows[0].total_count or 0)
     seen_names = []
@@ -301,4 +330,5 @@ async def resolve_scope_context(
         total_documents=total_count,
         visibility_label=vis_label,
         explicit_document_names=(),
+        available_collections=available_collections,
     )

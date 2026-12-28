@@ -73,6 +73,8 @@ class ChatAnswer(BaseModel):
     answer_source: Optional[Literal["documents", "general", "conversational", "refusal"]] = None
     # Optional per-stage latency timings in milliseconds (additive).
     timings_ms: Optional[dict[str, float]] = None
+    # Collection ID this conversation is locked to (None for general/unscoped conversations).
+    collection_id: Optional[uuid.UUID] = None
 
 
 class PublicAskRequest(BaseModel):
@@ -91,6 +93,8 @@ class ConversationSummary(BaseModel):
     created_at: datetime
     updated_at: datetime
     message_count: int = 0
+    collection_id: Optional[uuid.UUID] = None
+    collection_name: Optional[str] = None
 
 
 class ConversationMessage(BaseModel):
@@ -114,4 +118,6 @@ class ConversationDetail(BaseModel):
     created_at: datetime
     updated_at: datetime
     message_count: int = 0
+    collection_id: Optional[uuid.UUID] = None
+    collection_name: Optional[str] = None
     messages: list[ConversationMessage] = []
