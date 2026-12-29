@@ -184,7 +184,7 @@ export default function UploadPanel({
             inputRef.current?.click();
           }
         }}
-        aria-label="Choose or drop PDF, DOCX, TXT, PNG or JPG files"
+        aria-label="Choose or drop PDF, DOCX, PPTX, TXT, PNG or JPG files"
         data-testid="dropzone"
       >
         <span
@@ -212,7 +212,7 @@ export default function UploadPanel({
                   )}
           </strong>
           <span className="block text-xs text-muted-foreground">
-            PDF, DOCX, TXT, PNG, JPG · up to {formatBytes(MAX_UPLOAD_BYTES)} each, {UPLOAD_BATCH_MAX_FILES.toLocaleString('en-US')} at a time
+            PDF, DOCX, PPTX, TXT, PNG, JPG · up to {formatBytes(MAX_UPLOAD_BYTES)} each, {UPLOAD_BATCH_MAX_FILES.toLocaleString('en-US')} at a time
           </span>
         </div>
       </div>
