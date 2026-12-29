@@ -2,7 +2,7 @@
 // (ALLOWED_MIME_TYPES in backend/app/api/v1/documents.py) is stopped here and never sent.
 
 /** For the file window of the browser. */
-export const ACCEPTED_FILES = '.pdf,.docx,.txt,.png,.jpg,.jpeg'
+export const ACCEPTED_FILES = '.pdf,.docx,.pptx,.txt,.png,.jpg,.jpeg'
 
 const ACCEPTED = new Set(ACCEPTED_FILES.split(','))
 const REFUSED_INSIDE_NAME = /\.(exe|js|xml|bat|cmd|vbs|ps1|scr|jar|tar|gz|tgz|zip|7z|rar|bz2|xz)\./i
@@ -13,7 +13,7 @@ export function checkFileName(name: string): void {
   const extension = name.match(/\.[^.\s]+$/)?.[0].toLowerCase() ?? ''
   if (!ACCEPTED.has(extension)) {
     throw new UnsupportedFileError(
-      `${extension ? extension.slice(1).toUpperCase() : 'These'} files are not supported. Use PDF, DOCX, TXT, PNG or JPG.`,
+      `${extension ? extension.slice(1).toUpperCase() : 'These'} files are not supported. Use PDF, DOCX, PPTX, TXT, PNG or JPG.`,
     )
   }
   if (REFUSED_INSIDE_NAME.test(name)) {
@@ -43,7 +43,7 @@ export async function checkFile(file: Blob, name: string): Promise<void> {
   const isReal =
     extension === 'pdf'
       ? startsWith(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])
-      : extension === 'docx'
+      : extension === 'docx' || extension === 'pptx'
         ? startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])
         : extension === 'png'
           ? startsWith(bytes, [0x89, 0x50, 0x4e, 0x47])
