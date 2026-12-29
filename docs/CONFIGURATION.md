@@ -1,6 +1,6 @@
 # Configuration
 
-Every setting the system reads, with its default on `develop` (`2bcd227`, 27 Dec 2026). Settings live in
+Every setting the system reads, with its default on `develop` (`83a0eba`, 29 Dec 2026). Settings live in
 `backend/app/core/config.py` and are read from the environment / `.env` (template: `.env.example`).
 In Docker, values under `environment:` in `docker-compose.yml` take precedence over `.env`.
 
