@@ -33,7 +33,7 @@ export default function ChatWelcome({ user, documents, onAsk }: ChatWelcomeProps
       <p className="chat-welcome__lead">
         {count > 0
           ? 'Ask your knowledge base anything.'
-          : 'Upload a PDF, DOCX, TXT, or image to start asking questions.'}
+          : 'Upload a PDF, DOCX, PPTX, TXT, or image to start asking questions.'}
       </p>
       {count > 0 && (
         <>
