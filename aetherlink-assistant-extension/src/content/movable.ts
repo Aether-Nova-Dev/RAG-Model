@@ -15,11 +15,15 @@ export default function makeMovable(container: HTMLElement, button: HTMLElement,
     top = clamp(next)
     container.style.setProperty('--top', `${top}%`)
   }
-  const save = () => void chrome.storage.local.set({[STORAGE_KEY]: top})
+  // After the extension is reloaded or removed, this page's copy of the script is cut off
+  // (chrome.runtime.id is gone) until the page is refreshed: it then does nothing.
+  const save = () => {
+    if (chrome.runtime?.id) chrome.storage.local.set({[STORAGE_KEY]: top}).catch(() => {})
+  }
 
   chrome.storage.local.get(STORAGE_KEY).then((saved) => {
     if (typeof saved[STORAGE_KEY] === 'number') place(saved[STORAGE_KEY])
-  })
+  }).catch(() => {})
 
   button.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return
