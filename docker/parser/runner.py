@@ -283,6 +283,112 @@ def layout_txt(path: Path) -> dict:
     return {"version": 1, "pages": [{"page": 1, "blocks": blocks}], "images": [], "skipped_images": 0}
 
 
+# --- PowerPoint (.pptx) ---------------------------------------------------------------------
+# One page per slide: the slide number is the page number, so a citation opens the same slide
+# in the safe preview (one preview page per slide). The slide title is the section; text boxes
+# are read top to bottom, then tables, pictures (sent to OCR) and the speaker notes.
+# python-pptx parses the XML with entity resolution switched off.
+PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+
+def _is_pptx(suffix: str, mime_type: str) -> bool:
+    return suffix == ".pptx" or mime_type == PPTX_MIME
+
+
+def _pptx_items(shape):
+    """Yield ("text", (text, level)), ("table", rows) or ("image", (blob, ext)) for one shape."""
+    from pptx.enum.shapes import MSO_SHAPE_TYPE  # type: ignore
+
+    if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+        for child in _pptx_reading_order(shape.shapes):
+            yield from _pptx_items(child)
+        return
+    if getattr(shape, "has_table", False):
+        rows = [[cell.text.strip() for cell in row.cells] for row in shape.table.rows]
+        if any(any(cell for cell in row) for row in rows):
+            yield "table", rows
+        return
+    if hasattr(shape, "image"):
+        try:
+            image = shape.image
+            yield "image", (image.blob, image.ext)
+        except Exception:  # linked or missing picture
+            pass
+        return
+    if getattr(shape, "has_text_frame", False):
+        for paragraph in shape.text_frame.paragraphs:
+            text = " ".join(paragraph.text.split())
+            if text:
+                yield "text", (text, paragraph.level or 0)
+
+
+def _pptx_reading_order(shapes):
+    return sorted(shapes, key=lambda s: ((s.top or 0) // 20000, s.left or 0))
+
+
+def _pptx_slides(path: Path):
+    """(number, title, items, notes) for every slide, in order."""
+    from pptx import Presentation  # type: ignore
+
+    presentation = Presentation(str(path))
+    for number, slide in enumerate(presentation.slides, start=1):
+        title_shape = slide.shapes.title
+        title = " ".join(title_shape.text_frame.text.split()) if title_shape is not None else ""
+        items = []
+        for shape in _pptx_reading_order(slide.shapes):
+            if title_shape is not None and shape.shape_id == title_shape.shape_id:
+                continue
+            items.extend(_pptx_items(shape))
+        notes = ""
+        if slide.has_notes_slide and slide.notes_slide.notes_text_frame is not None:
+            notes = slide.notes_slide.notes_text_frame.text.strip()
+        yield number, title[-MAX_SECTION_CHARS:], items, notes
+
+
+def _table_text(rows) -> str:
+    return "\n".join(" | ".join(row) for row in rows if any(row))
+
+
+def extract_pptx(path: Path) -> str:
+    parts = []
+    for number, title, items, notes in _pptx_slides(path):
+        lines = [f"Slide {number}: {title}" if title else f"Slide {number}"]
+        for kind, value in items:
+            if kind == "text":
+                lines.append(value[0])
+            elif kind == "table":
+                lines.append(_table_text(value))
+        if notes:
+            lines.append(f"Speaker notes: {notes}")
+        parts.append("\n".join(lines))
+    return "\n\n".join(parts)
+
+
+def layout_pptx(path: Path, include_images: bool = True) -> dict:
+    collector = _ImageCollector()
+    pages = []
+    for number, title, items, notes in _pptx_slides(path):
+        section = title or f"Slide {number}"
+        blocks = []
+        if title:
+            blocks.append({"type": "text", "bbox": None, "text": title, "section": section, "heading": True})
+        for kind, value in items:
+            if kind == "text":
+                blocks.append({"type": "text", "bbox": None, "text": value[0], "section": section})
+            elif kind == "table":
+                blocks.append({"type": "text", "bbox": None, "text": _table_text(value), "section": section})
+            elif kind == "image" and include_images:
+                blob, ext = value
+                width, height = _image_size(blob)
+                index = collector.add(blob, ext, number, None, width, height)
+                if index is not None:
+                    blocks.append({"type": "image", "bbox": None, "image": index, "section": section})
+        if notes:
+            blocks.append({"type": "text", "bbox": None, "text": f"Speaker notes: {notes}", "section": section})
+        pages.append({"page": number, "blocks": blocks})
+    return {"version": 1, "pages": pages, "images": collector.images, "skipped_images": collector.skipped}
+
+
 # --- Standalone images (FR-084 / AL-344) ------------------------------------------------
 # A PNG/JPEG upload is decoded only here, inside the sandbox. The pixel count is read from the
 # file header first so an image bomb is refused before any decoding; the picture is then
@@ -375,6 +481,8 @@ def extract_layout(path: Path, mime_type: str = "", include_images: bool = True)
         return layout_pdf(path, include_images=include_images)
     if suffix == ".docx" or mime_type.endswith("wordprocessingml.document"):
         return layout_docx(path, include_images=include_images)
+    if _is_pptx(suffix, mime_type):
+        return layout_pptx(path, include_images=include_images)
     if mime_type == "text/plain" or suffix == ".txt":
         return layout_txt(path)
     raise ValueError(f"Unsupported document type: suffix={suffix}, mime={mime_type}")
@@ -388,6 +496,7 @@ def extract_layout(path: Path, mime_type: str = "", include_images: bool = True)
 #            annotations), then scrubbed (JavaScript, links, metadata). The text layer stays,
 #            so passages can be highlighted.
 #   DOCX  -> a plain PDF rebuilt from the headings, paragraphs, tables and images.
+#   PPTX  -> a plain PDF with one page per slide: title, text, tables, pictures and notes.
 #   TXT   -> clean UTF-8 text without control characters.
 #   Image -> decoded and re-encoded as PNG (or JPEG for large photos): no EXIF, no payloads.
 MAX_PREVIEW_BYTES = 30 * 1024 * 1024
@@ -561,6 +670,98 @@ def preview_docx(path: Path) -> dict:
     return _preview_payload(data, "application/pdf", "pdf")
 
 
+PPTX_PREVIEW_PAGE = (0, 0, 960, 540)  # 16:9 landscape, in points
+PPTX_FONT_SIZES = (16, 13, 11, 9, 7)  # the largest size at which the slide fits one page
+
+
+def _clean_png(blob: bytes) -> bytes | None:
+    """Decode and re-encode a picture: nothing but pixels survives."""
+    import fitz  # type: ignore
+
+    try:
+        pix = fitz.Pixmap(blob)
+        if pix.alpha:
+            pix = fitz.Pixmap(pix, 0)
+        if pix.colorspace is None or pix.colorspace.n != 3:
+            pix = fitz.Pixmap(fitz.csRGB, pix)
+        while max(pix.width, pix.height) > PREVIEW_MAX_SIDE:
+            pix.shrink(1)
+        return pix.tobytes("png")
+    except Exception:
+        return None
+
+
+def _pptx_slide_html(number, title, items, notes, archive, budget) -> str:
+    heading = f"Slide {number}" + (f" · {title}" if title else "")
+    parts = [f"<h2>{_html_escape(heading)}</h2>"]
+    for kind, value in items:
+        if kind == "text":
+            text, level = value
+            parts.append(f'<p style="margin-left:{min(level, 5) * 18}px">• {_html_escape(text)}</p>')
+        elif kind == "table":
+            rows = "".join("<tr>" + "".join(f"<td>{_html_escape(c)}</td>" for c in row) + "</tr>" for row in value)
+            parts.append(f"<table border='1' cellpadding='3'>{rows}</table>")
+        elif kind == "image":
+            blob, _ext = value
+            if budget["images"] >= MAX_IMAGES or budget["bytes"] + len(blob) > MAX_TOTAL_IMAGE_BYTES:
+                continue
+            clean = _clean_png(blob) if len(blob) <= MAX_IMAGE_BYTES else None
+            if clean is None:
+                continue
+            name = f"s{number}i{budget['images']}.png"
+            archive.add(clean, name)
+            budget["images"] += 1
+            budget["bytes"] += len(blob)
+            parts.append(f'<p><img src="{name}" style="max-width:100%;max-height:220px"/></p>')
+    if notes:
+        parts.append(f'<p style="color:#555"><i>Speaker notes: {_html_escape(notes)}</i></p>')
+    return "\n".join(parts)
+
+
+def preview_pptx(path: Path) -> dict:
+    """A plain PDF with one page per slide (text, tables, pictures, notes), so slide N is page N."""
+    import io
+
+    import fitz  # type: ignore
+
+    archive = fitz.Archive()
+    budget = {"images": 0, "bytes": 0}
+    slides = [(n, _pptx_slide_html(n, t, i, notes, archive, budget)) for n, t, i, notes in _pptx_slides(path)]
+    if not slides:
+        raise PreviewError("The presentation has no slides")
+    if len(slides) > 2000:
+        raise PreviewError("The presentation is too long to preview")
+    mediabox = fitz.Rect(*PPTX_PREVIEW_PAGE)
+    where = mediabox + (36, 30, -36, -30)
+    buffer = io.BytesIO()
+    writer = fitz.DocumentWriter(buffer)
+    for _number, body in slides:
+        def story(size: int):
+            return fitz.Story(html=f"<body>{body}</body>", archive=archive,
+                              user_css=f"body {{ font-family: sans-serif; font-size: {size}pt; }}")
+        size = None
+        for candidate in PPTX_FONT_SIZES:  # shrink the text until the slide fits one page
+            if not story(candidate).place(where)[0]:
+                size = candidate
+                break
+        page = mediabox
+        if size is None:  # still too full: a taller page, so slide N stays page N
+            size = PPTX_FONT_SIZES[-1]
+            for factor in range(2, 21):
+                page = fitz.Rect(0, 0, mediabox.width, mediabox.height * factor)
+                if not story(size).place(page + (36, 30, -36, -30))[0]:
+                    break
+        final = story(size)
+        device = writer.begin_page(page)
+        final.place(page + (36, 30, -36, -30))  # beyond 20 pages tall the rest is cut off
+        final.draw(device)
+        writer.end_page()
+    writer.close()
+    with fitz.open("pdf", buffer.getvalue()) as built:
+        data = _finish_pdf(built)
+    return _preview_payload(data, "application/pdf", "pdf")
+
+
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f​-‏‪-‮⁦-⁩]")
 
 
@@ -605,6 +806,8 @@ def build_preview(path: Path, mime_type: str = "") -> dict:
         return preview_pdf(path)
     if suffix == ".docx" or mime_type.endswith("wordprocessingml.document"):
         return preview_docx(path)
+    if _is_pptx(suffix, mime_type):
+        return preview_pptx(path)
     if mime_type == "text/plain" or suffix == ".txt":
         return preview_txt(path)
     raise ValueError(f"Unsupported document type: suffix={suffix}, mime={mime_type}")
@@ -614,7 +817,7 @@ def build_preview(path: Path, mime_type: str = "") -> dict:
 # -e PARSER_MAX_INPUT_BYTES; the tmpfs size set by the backend is the hard cap either way.
 MAX_STDIN_BYTES = int(os.environ.get("PARSER_MAX_INPUT_BYTES", str(1100 * 1024 * 1024)))
 STDIN_CHUNK_BYTES = 1024 * 1024
-STDIN_SUFFIXES = {".txt", ".pdf", ".docx", ".png", ".jpg", ".jpeg"}
+STDIN_SUFFIXES = {".txt", ".pdf", ".docx", ".pptx", ".png", ".jpg", ".jpeg"}
 
 
 def _read_stdin_to_tmp(suffix: str) -> Path | None:
@@ -782,6 +985,8 @@ def main() -> int:
             or suffix == ".docx"
         ):
             text = extract_docx(file_path)
+        elif _is_pptx(suffix, mime_type):
+            text = extract_pptx(file_path)
         else:
             sys.stderr.write(f"Unsupported document type: suffix={suffix}, mime={mime_type}\n")
             return 2
