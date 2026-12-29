@@ -117,9 +117,14 @@ def _load_python_magic():
 
 _MAGIC = _load_python_magic()
 
+# PowerPoint: indexed slide by slide; every viewer, the owner included, sees the sandbox-built
+# PDF preview (one page per slide), because a browser cannot render the original .pptx.
+PPTX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
 ALLOWED_MIME_TYPES = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".pptx": PPTX_MIME_TYPE,
     ".txt": "text/plain",
     # FR-084 / AL-344: images are read with OCR inside the parser sandbox.
     ".png": "image/png",
@@ -134,6 +139,7 @@ VIEWABLE_MIME_TYPES = frozenset(
         "image/png",
         "image/jpeg",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        PPTX_MIME_TYPE,
     }
 )
 
@@ -182,7 +188,7 @@ def _resolve_mime(filename: str | None, declared: str | None) -> tuple[str, str]
     if suffix not in ALLOWED_MIME_TYPES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid file type. Only PDF, DOCX, TXT, PNG and JPG files are allowed.",
+            detail="Invalid file type. Only PDF, DOCX, PPTX, TXT, PNG and JPG files are allowed.",
         )
     return suffix, ALLOWED_MIME_TYPES[suffix]
 
@@ -268,17 +274,22 @@ async def _validate_file_magic_bytes(file: UploadFile, suffix: str) -> None:
             except UnicodeDecodeError:
                 detected_mime = "application/octet-stream"
 
-    if suffix == ".docx":
+    ooxml_marker = {".docx": "word/document.xml", ".pptx": "ppt/presentation.xml"}.get(suffix)
+    if ooxml_marker:
         try:
             await file.seek(0)
             with zipfile.ZipFile(file.file) as archive:
                 entries = set(archive.namelist())
-            is_docx = "[Content_Types].xml" in entries and "word/document.xml" in entries
+            is_ooxml = "[Content_Types].xml" in entries and ooxml_marker in entries
         except (OSError, zipfile.BadZipFile):
-            is_docx = False
+            is_ooxml = False
         finally:
             await file.seek(0)
-        if detected_mime in {"application/zip", expected_mime} and is_docx:
+        # libmagic names an Office file only when its ZIP starts with [Content_Types].xml;
+        # files from Google Slides, LibreOffice or scripts may start with folder entries and
+        # come back as octet-stream. A real ZIP holding the required parts is accepted.
+        is_zip = header.startswith(b"PK\x03\x04")
+        if is_zip and is_ooxml and detected_mime in {"application/zip", "application/octet-stream", expected_mime}:
             detected_mime = expected_mime
 
     if suffix == ".txt":
@@ -944,13 +955,20 @@ async def stream_document_content(
         if document.mime_type not in VIEWABLE_MIME_TYPES:
             raise HTTPException(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-                detail="Inline viewing is supported for PDF, TXT, PNG, JPG, and DOCX files.",
+                detail="Inline viewing is supported for PDF, TXT, PNG, JPG, DOCX and PPTX files.",
             )
         _require_verified_file(document)
+    # Others always get the safe preview; the owner gets it too for a PowerPoint file.
+    serve_preview = not is_owner or document.mime_type == PPTX_MIME_TYPE
+    if is_owner and serve_preview and not document.has_preview:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The slide preview is not ready yet. Try again when the document is indexed.",
+        )
 
     doc_visibility: Visibility = "public" if document.visibility == "public" else "private"
     try:
-        if is_owner:
+        if not serve_preview:
             file_obj = open_document_file_no_follow(
                 document.user_id, document.file_path, visibility=doc_visibility
             )
@@ -972,7 +990,7 @@ async def stream_document_content(
             detail="File not found on storage server.",
         ) from exc
 
-    if is_owner:
+    if not serve_preview:
         served_mime = document.mime_type
         served_name = document.filename
     else:
