@@ -26,7 +26,7 @@ the non-superuser role `rag_app` with `app.user_id` / `app.user_role` set per tr
 | Data | Own | Other users' public | Other users' private |
 |---|---|---|---|
 | Document record (`GET /documents`, `/documents/{id}`) | Yes, with `user_id` | Yes, `user_id: null` | No (404) |
-| Viewer (`GET /documents/{id}/content`) | Yes, the file itself | **View only, as the safe preview copy** built in the sandbox, never the original. Each view is audit-logged (`public_document_viewed`); 404 until the document is indexed with a preview. Admins get the same | No (404) |
+| Viewer (`GET /documents/{id}/content`) | Yes, the file itself (a PPTX as its PDF slide preview) | **View only, as the safe preview copy** built in the sandbox, never the original. Each view is audit-logged (`public_document_viewed`); 404 until the document is indexed with a preview. Admins get the same | No (404) |
 | Original file (`GET /documents/{id}/download`) | Yes | **No** (404, audit entry `download_blocked`) | No (404) |
 | Search and chat passages | Yes | Yes | No: private vectors live in `user_{id}_private`, every private read uses `private_owner_filter()`, and every hit is re-checked against PostgreSQL (`query_authorized_chunks`) |
 | Collections, conversations, messages, citations | Yes | No | No |
