@@ -56,6 +56,12 @@
   transition: transform 0.22s ease;
 }
 
+.al-scope__lock {
+  width: 12px !important;
+  height: 12px !important;
+  color: var(--accent-foreground);
+}
+
 .al-scope[aria-expanded='true'] svg:last-child {
   transform: rotate(180deg);
 }
@@ -80,9 +86,64 @@
   box-shadow: var(--shadow);
 }
 
-.al-switch--wide button {
+.al-file-list {
+  display: grid;
+  gap: 2px;
+  max-height: 156px;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--glass);
+  scrollbar-width: thin;
+}
+
+.al-file-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.al-file-check:hover {
+  background: var(--hover);
+}
+
+.al-file-check.is-checked {
+  background: color-mix(in srgb, var(--primary) 11%, transparent);
+  font-weight: 600;
+}
+
+.al-file-check input[type='checkbox'] {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.al-file-check svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--muted-foreground);
+}
+
+.al-file-check.is-checked svg {
+  color: var(--accent-foreground);
+}
+
+.al-file-check span {
   flex: 1;
-  height: 28px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Messages */
@@ -318,11 +379,81 @@
 }
 
 .al-drawer__list {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
   margin: 0 -4px;
+  padding: 0 4px;
   overflow-y: auto;
   scrollbar-width: thin;
+}
+
+.al-drawer__group {
+  display: grid;
+  gap: 2px;
+}
+
+.al-drawer__group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.al-drawer__group-head:hover {
+  background: var(--hover);
+  color: var(--foreground);
+}
+
+.al-drawer__group-head:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.al-drawer__group-head svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.al-drawer__chevron {
+  transition: transform 0.18s ease;
+}
+
+.al-drawer__chevron.is-collapsed {
+  transform: rotate(-90deg);
+}
+
+.al-drawer__group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.al-drawer__section-label {
+  padding: 6px 10px 2px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.al-drawer__group-list {
+  display: grid;
+  gap: 2px;
 }
 
 .al-drawer__item,

@@ -5,6 +5,8 @@ export interface ChatAskRequest {
   conversation_id?: string | null;
   include_public?: boolean;
   include_private?: boolean;
+  collection_ids?: string[];
+  document_ids?: string[];
 }
 
 export interface ChatSource {
@@ -54,6 +56,8 @@ export interface ChatAnswer {
   intent?: QueryIntent | null;
   answer_source?: AnswerSource | null;
   timings_ms?: Record<string, number> | null;
+  collection_id?: string | null;
+  collection_name?: string | null;
 }
 
 export interface ConversationSummary {
@@ -62,6 +66,8 @@ export interface ConversationSummary {
   created_at: string;
   updated_at: string;
   message_count: number;
+  collection_id?: string | null;
+  collection_name?: string | null;
 }
 
 export interface ConversationMessage {
@@ -87,5 +93,7 @@ export interface ConversationDetail {
   created_at: string;
   updated_at: string;
   message_count: number;
+  collection_id?: string | null;
+  collection_name?: string | null;
   messages: ConversationMessage[];
 }

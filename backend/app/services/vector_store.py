@@ -506,23 +506,46 @@ def delete_document_chunks(
         mark_chunks_changed(user_id, visibility)
 
 
+@dataclass(frozen=True)
+class CopiedChunk:
+    chroma_id: str
+    chunk_index: int
+    content: str
+    metadata: dict[str, Any]
+
+
+def _safe_chunk_index(metadata: dict[str, Any] | None, fallback: int) -> int:
+    raw = (metadata or {}).get("chunk_index")
+    if raw is None or isinstance(raw, bool):
+        return fallback
+    try:
+        idx = int(raw)
+    except (TypeError, ValueError):
+        return fallback
+    return idx if idx >= 0 else fallback
+
+
 def copy_private_chunks_to_public(
     *,
     user_id: uuid.UUID | str,
     old_document_id: uuid.UUID | str,
     new_document_id: uuid.UUID | str,
-) -> int:
+    return_chunks: bool = False,
+) -> int | list[CopiedChunk]:
     """Copy a document's private vectors into the public collection without re-embedding.
 
     Chunks are read from the owner's private collection (filtered by owner,
     visibility='private' and the old document id), re-keyed to
-    `<new_document_id>:<n>`, tagged visibility='public' with the owner's user_id,
-    and upserted into the public collection. Returns the number of chunks copied;
-    0 means the private collection held nothing for this document.
+    `<new_document_id>:<n>`, tagged visibility='public' with the owner's user_id
+    and updated `chunk_id`, and upserted into the public collection.
+
+    By default returns the number of chunks copied (0 means the private collection
+    held nothing for this document). When `return_chunks=True`, returns the list of
+    `CopiedChunk` payloads so callers can mirror them into PostgreSQL `document_chunks`.
     """
     collection = get_private_collection(user_id)
     if collection is None:
-        return 0
+        return [] if return_chunks else 0
     where = {
         "$and": [
             _owner_filter(user_id),
@@ -533,7 +556,7 @@ def copy_private_chunks_to_public(
     stored = collection.get(where=where, include=["documents", "embeddings", "metadatas"])
     old_ids = list(stored.get("ids") or [])
     if not old_ids:
-        return 0
+        return [] if return_chunks else 0
     documents = list(stored.get("documents") or [])
     embeddings = stored.get("embeddings")
     metadatas = list(stored.get("metadatas") or [])
@@ -543,20 +566,36 @@ def copy_private_chunks_to_public(
     # Keep the original chunk order: ids look like `<document_id>:<chunk_index>`.
     order = sorted(
         range(len(old_ids)),
-        key=lambda i: int((metadatas[i] or {}).get("chunk_index", i)),
+        key=lambda i: _safe_chunk_index(metadatas[i], i),
     )
+    owner_hex = _owner_hex(user_id)
     new_ids: list[str] = []
     new_embeddings: list[list[float]] = []
     new_documents: list[str] = []
     new_metadatas: list[dict[str, Any]] = []
+    copied_chunks: list[CopiedChunk] = []
     for position, i in enumerate(order):
         metadata = dict(metadatas[i] or {})
+        chunk_index = _safe_chunk_index(metadata, position)
+        new_chroma_id = f"{new_document_id}:{chunk_index}"
+        content = documents[i] or ""
         metadata["document_id"] = str(new_document_id)
-        metadata.setdefault("chunk_index", position)
-        new_ids.append(f"{new_document_id}:{metadata['chunk_index']}")
+        metadata["chunk_index"] = chunk_index
+        metadata["chunk_id"] = new_chroma_id
+        metadata["visibility"] = "public"
+        metadata["user_id"] = owner_hex
+        new_ids.append(new_chroma_id)
         new_embeddings.append([float(x) for x in embeddings[i]])
-        new_documents.append(documents[i])
+        new_documents.append(content)
         new_metadatas.append(metadata)
+        copied_chunks.append(
+            CopiedChunk(
+                chroma_id=new_chroma_id,
+                chunk_index=chunk_index,
+                content=content,
+                metadata=dict(metadata),
+            )
+        )
 
     upsert_chunks(
         user_id=user_id,
@@ -566,7 +605,7 @@ def copy_private_chunks_to_public(
         metadatas=new_metadatas,
         visibility="public",
     )
-    return len(new_ids)
+    return copied_chunks if return_chunks else len(new_ids)
 
 
 def rename_document_chunks(

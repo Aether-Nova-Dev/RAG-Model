@@ -11,8 +11,8 @@ import {
   openDocumentInTab,
   renameCollection,
   uploadLocalFile,
-  type RagCollection,
   type RagDocument,
+  type RealRagCollection,
 } from '../lib/rag-api'
 
 const CHECK_AGAIN_MS = 5000
@@ -20,7 +20,7 @@ const CHECK_AGAIN_MS = 5000
 interface CollectionsPanelProps {
   isSignedIn: boolean
   onSignIn: () => void
-  collections: RagCollection[]
+  collections: RealRagCollection[]
   selectedCollectionId: string
   onSelectCollection: (id: string) => void
   onCreateCollection: (name: string) => Promise<void>
@@ -35,7 +35,6 @@ export function CollectionsPanel({
 }: CollectionsPanelProps) {
   const [docs, setDocs] = useState<RagDocument[] | null>(null)
   const [loading, setLoading] = useState(false)
-  const [visibility, setVisibility] = useState<'private' | 'public'>('private')
   const [uploading, setUploading] = useState('')
   const [note, setNote] = useState<{text: string; bad?: boolean} | null>(null)
   const [query, setQuery] = useState('')
@@ -50,7 +49,8 @@ export function CollectionsPanel({
       if (!quiet) setLoading(true)
       try {
         const list = await fetchDocuments(selectedCollectionId || undefined)
-        if (request === latest.current) setDocs(list)
+        const privateDocs = list.filter((d) => (d.visibility ?? 'private') === 'private')
+        if (request === latest.current) setDocs(privateDocs)
       } catch (err) {
         if (request !== latest.current || quiet) return
         setDocs((old) => old ?? [])
@@ -91,7 +91,7 @@ export function CollectionsPanel({
     setNote(null)
     setUploading(file.name)
     try {
-      const result = await uploadLocalFile(file, visibility, selectedCollectionId || undefined)
+      const result = await uploadLocalFile(file, 'private', selectedCollectionId || undefined)
       setNote({text: result === 'Duplicate' ? `You already have ${file.name}.` : `${file.name} was uploaded.`})
       await Promise.all([load(true), onRefreshCollections()])
     } catch (err) {
@@ -205,13 +205,6 @@ export function CollectionsPanel({
           {uploading ? <Loader2 className="al-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
           {uploading ? 'Uploading…' : 'Upload a file'}
         </button>
-        <div className="al-switch" role="radiogroup" aria-label="Who can see the new file">
-          {(['private', 'public'] as const).map((v) => (
-            <button key={v} type="button" role="radio" aria-checked={visibility === v} onClick={() => setVisibility(v)} title={v === 'private' ? 'Only you can see it' : 'Everyone can see it'}>
-              {v === 'private' ? 'Private' : 'Public'}
-            </button>
-          ))}
-        </div>
       </div>
 
       {(uploading || note) && (

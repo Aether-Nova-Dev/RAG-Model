@@ -17,12 +17,14 @@ committed the insert and the delete in one transaction.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import shutil
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Sequence
 
 from fastapi import status
 from sqlalchemy import select, text
@@ -32,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.config import settings
 from backend.app.db.locks import check_user_can_mutate, user_advisory_lock
 from backend.app.models.document import Document
+from backend.app.models.document_chunk import DocumentChunk
 from backend.app.models.document_image import DocumentImage
 from backend.app.models.fingerprint import DocumentFingerprint
 from backend.app.services.document_images import image_folder
@@ -46,6 +49,7 @@ from backend.app.services.storage_paths import (
     resolve_user_file_path,
 )
 from backend.app.services.vector_store import (
+    CopiedChunk,
     copy_private_chunks_to_public,
     delete_document_chunks,
 )
@@ -260,16 +264,27 @@ async def _publish_private_document_locked(
             user_id=owner_id,
             old_document_id=old_id,
             new_document_id=new_id,
+            return_chunks=True,
         )
-        if copied == 0:
+        copied_count = copied if isinstance(copied, int) else len(copied)
+        if copied_count == 0:
             # Nothing to copy (e.g. the private index was lost): index from the new file.
             new_document = await index_document(db, new_document)
             indexed = new_document.status == "indexed"
         else:
+            image_id_map: dict[uuid.UUID, uuid.UUID] = {}
+            if image_rows:
+                image_id_map = await _keep_images(db, owner_id, old_id, new_id, image_rows)
+            if not isinstance(copied, int):
+                await _recreate_document_chunks(
+                    db,
+                    new_document,
+                    owner_id,
+                    copied,
+                    image_id_map=image_id_map,
+                )
             if fingerprint is not None:
                 await _keep_fingerprint(db, new_document, fingerprint)
-            if image_rows:
-                await _keep_images(db, owner_id, old_id, new_id, image_rows)
             if old_preview_path:
                 new_document = await _keep_preview(
                     db, new_document, owner_id, old_id, old_preview_path, old_preview_mime
@@ -322,16 +337,121 @@ async def _publish_private_document_locked(
     return PublishResult(document=new_document, warning=warning)
 
 
-async def _keep_images(db: AsyncSession, owner_id, old_id, new_id, rows: list[dict]) -> None:
+def _optional_int(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _optional_str(value: Any, *, max_length: int | None = None) -> str | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.replace("\x00", "")
+    if not cleaned:
+        return None
+    return cleaned[:max_length] if max_length is not None else cleaned
+
+
+def _optional_bbox(value: Any) -> list | None:
+    if isinstance(value, list):
+        return value
+    if isinstance(value, str) and value:
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            return None
+        return parsed if isinstance(parsed, list) else None
+    return None
+
+
+def _optional_ocr_confidence(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if 0.0 <= parsed <= 1.0 else None
+
+
+async def _recreate_document_chunks(
+    db: AsyncSession,
+    new_document: Document,
+    owner_id: uuid.UUID,
+    copied_chunks: Sequence[CopiedChunk],
+    *,
+    image_id_map: dict[uuid.UUID, uuid.UUID] | None = None,
+) -> None:
+    """Recreate PostgreSQL `document_chunks` rows for the published copy without re-embedding.
+
+    Keeps PostgreSQL FTS/BM25 (`search_vector`) and chunk metadata in sync with the vectors
+    copied into ChromaDB's `public_knowledge` collection.
+    """
+    if not copied_chunks:
+        return
+    id_map = image_id_map or {}
+    database_chunks: list[DocumentChunk] = []
+    for chunk in copied_chunks:
+        meta = chunk.metadata or {}
+        raw_source_type = meta.get("source_type")
+        source_type = raw_source_type if raw_source_type in ("text", "ocr") else "text"
+
+        mapped_image_id: uuid.UUID | None = None
+        raw_image_id = meta.get("image_id")
+        if raw_image_id:
+            try:
+                old_image_uuid = uuid.UUID(str(raw_image_id))
+            except (ValueError, TypeError):
+                old_image_uuid = None
+            if old_image_uuid is not None:
+                mapped_image_id = id_map.get(old_image_uuid)
+
+        database_chunks.append(
+            DocumentChunk(
+                document_id=new_document.id,
+                user_id=owner_id,
+                visibility="public",
+                chunk_index=chunk.chunk_index,
+                page=_optional_int(meta.get("page")),
+                section=_optional_str(meta.get("section"), max_length=500),
+                context_summary=_optional_str(meta.get("context_summary")),
+                content=(chunk.content or "").replace("\x00", ""),
+                token_count=_optional_int(meta.get("token_count")),
+                embedding_model=(
+                    _optional_str(meta.get("embedding_model"), max_length=100)
+                    or settings.EMBEDDING_MODEL_VERSION
+                ),
+                chroma_id=chunk.chroma_id,
+                source_type=source_type,
+                image_id=mapped_image_id,
+                bbox=_optional_bbox(meta.get("bbox")),
+                ocr_confidence=_optional_ocr_confidence(meta.get("ocr_confidence")),
+            )
+        )
+    db.add_all(database_chunks)
+    await db.commit()
+
+
+async def _keep_images(
+    db: AsyncSession, owner_id, old_id, new_id, rows: list[dict]
+) -> dict[uuid.UUID, uuid.UUID]:
     """Move extracted images to the public copy: folder and document_images rows (FR-058)."""
     old_folder = image_folder(owner_id, old_id, visibility="private")
     new_folder = image_folder(owner_id, new_id, visibility="public")
+    id_map: dict[uuid.UUID, uuid.UUID] = {}
     try:
         if old_folder.is_dir():
             new_folder.parent.mkdir(parents=True, exist_ok=True)
             old_folder.rename(new_folder)
         for row in rows:
-            row = dict(row, id=uuid.uuid4(), document_id=new_id,
+            old_image_id = row.get("id")
+            new_image_id = uuid.uuid4()
+            if old_image_id is not None:
+                id_map[uuid.UUID(str(old_image_id))] = new_image_id
+            row = dict(row, id=new_image_id, document_id=new_id,
                        file_path=str(new_folder / Path(row["file_path"]).name))
             row.pop("created_at", None)
             db.add(DocumentImage(**row))
@@ -339,6 +459,8 @@ async def _keep_images(db: AsyncSession, owner_id, old_id, new_id, rows: list[di
     except Exception:  # never fail a publish over image metadata
         logger.exception("Publish: could not move extracted images for %s", new_id)
         await _safe_rollback(db)
+        return {}
+    return id_map
 
 
 async def _keep_preview(

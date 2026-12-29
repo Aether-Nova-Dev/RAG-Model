@@ -42,6 +42,18 @@ function messageFor(status: number, detail: unknown): string {
   return 'Something went wrong. Please try again.';
 }
 
+function buildAskPayload(request: ChatAskRequest): ChatAskRequest {
+  const { collection_ids, document_ids, ...rest } = request;
+  const payload: ChatAskRequest = { ...rest };
+  if (collection_ids && collection_ids.length > 0) {
+    payload.collection_ids = collection_ids;
+  }
+  if (document_ids && document_ids.length > 0) {
+    payload.document_ids = document_ids;
+  }
+  return payload;
+}
+
 async function post(body: ChatAskRequest, signal?: AbortSignal, retried = false): Promise<Response> {
   let token = session.token;
   if (!token && session.refreshToken) token = await refreshSession();
@@ -55,7 +67,7 @@ async function post(body: ChatAskRequest, signal?: AbortSignal, retried = false)
         Accept: 'text/event-stream',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify(buildAskPayload(body)),
       signal,
     });
   } catch (error) {

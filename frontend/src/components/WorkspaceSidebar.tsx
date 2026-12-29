@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { splitPinned, usePinnedChats } from '../hooks/usePinnedChats';
 import { splitSections, useChatOrganizer } from '../hooks/useChatOrganizer';
@@ -14,6 +14,7 @@ import {
   ChevronRight,
   Database,
   FileText,
+  Folder,
   LogOut,
   MessageSquare,
   MoreHorizontal,
@@ -82,6 +83,7 @@ export default function WorkspaceSidebar({
   const isAdminRoute = location.pathname.startsWith('/admin');
   const [historyOpen, setHistoryOpen] = useState(isChatRoute);
   const [collectionsOpen, setCollectionsOpen] = useState(isDocsRoute);
+  const [collapsedCollectionGroups, setCollapsedCollectionGroups] = useState<Record<string, boolean>>({});
   const [menuOpen, setMenuOpen] = useState(false);
   const footerRef = useRef<HTMLDivElement>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -154,7 +156,35 @@ export default function WorkspaceSidebar({
   const shownGroups = q ? groups.filter((g) => g.items.length > 0) : groups;
   // The sidebar shows the latest chats; "View all chats" opens the full list.
   const SIDEBAR_CHAT_LIMIT = 30;
-  const recentItems = rest.slice(0, SIDEBAR_CHAT_LIMIT);
+  const collectionChats = rest.filter((c) => c.collection_id != null);
+  const generalChats = rest.filter((c) => c.collection_id == null);
+  const generalRecentItems = generalChats.slice(0, SIDEBAR_CHAT_LIMIT);
+
+  const collectionChatGroups = useMemo(() => {
+    const map = new Map<
+      string,
+      { id: string; name: string; latestUpdatedAt: number; items: ConversationSummary[] }
+    >();
+    for (const c of collectionChats) {
+      const cid = c.collection_id!;
+      const ts = Date.parse(c.updated_at || c.created_at) || 0;
+      const existing = map.get(cid);
+      if (existing) {
+        existing.items.push(c);
+        if (ts > existing.latestUpdatedAt) existing.latestUpdatedAt = ts;
+        if (existing.name === 'Collection' && c.collection_name) {
+          existing.name = c.collection_name;
+        }
+      } else {
+        const name =
+          c.collection_name ||
+          collections.find((col) => col.id === cid)?.name ||
+          'Collection';
+        map.set(cid, { id: cid, name, latestUpdatedAt: ts, items: [c] });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.latestUpdatedAt - a.latestUpdatedAt);
+  }, [collectionChats, collections]);
 
   const renderChat = (c: ConversationSummary) => (
     <ChatRow
@@ -338,7 +368,41 @@ export default function WorkspaceSidebar({
                         )}
                       </div>
                     ))}
-                    {groupByDate(recentItems).map(({ label, items }) => (
+                    {collectionChatGroups.map((group) => {
+                      const isExpanded = !collapsedCollectionGroups[group.id];
+                      return (
+                        <div key={group.id} className="ws-history__collection" role="group" aria-label={group.name}>
+                          <button
+                            type="button"
+                            className="ws-history__collection-toggle"
+                            aria-expanded={isExpanded}
+                            onClick={() =>
+                              setCollapsedCollectionGroups((prev) => ({
+                                ...prev,
+                                [group.id]: !prev[group.id],
+                              }))
+                            }
+                          >
+                            <span className="ws-history__collection-left">
+                              {isExpanded ? (
+                                <ChevronDown size={12} aria-hidden="true" />
+                              ) : (
+                                <ChevronRight size={12} aria-hidden="true" />
+                              )}
+                              <Folder size={13} aria-hidden="true" />
+                              <span className="ws-history__collection-name">{group.name}</span>
+                            </span>
+                            <span className="ws-history__count">{group.items.length}</span>
+                          </button>
+                          {isExpanded && (
+                            <div className="ws-history__collection-items">
+                              {group.items.map(renderChat)}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {groupByDate(generalRecentItems).map(({ label, items }) => (
                       <div key={label} role="group" aria-label={label}>
                         <div className="ws-history__label">{label}</div>
                         {items.map(renderChat)}
