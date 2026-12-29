@@ -106,7 +106,7 @@ async def is_user_active_for_indexing(db: AsyncSession, user_id: uuid.UUID) -> b
     return await check_user_can_mutate(db, user_id)
 
 
-_OCR_SUFFIXES = (".pdf", ".docx", ".png", ".jpg", ".jpeg")
+_OCR_SUFFIXES = (".pdf", ".docx", ".pptx", ".png", ".jpg", ".jpeg")
 
 
 def _may_contain_images(document: Document) -> bool:
