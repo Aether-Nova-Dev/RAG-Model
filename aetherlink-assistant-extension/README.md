@@ -1,6 +1,6 @@
 # AetherLink Assistant (browser extension)
 
-A side panel for the university Moodle LMS (`lms3.final.edu.tr`). It lists your enrolled courses, sends
+A side panel for the university Moodle LMS sites (`lms.final.edu.tr` and `lms1` to `lms6.final.edu.tr`). It lists your enrolled courses, sends
 their files into your AetherLink collections, and lets you ask questions about them, typed or by voice,
 without leaving the LMS. It talks to the same backend API as the AetherLink web app and uses the same
 account. Merged in PR #148.
@@ -25,7 +25,7 @@ direct click.
 ## How it connects
 
 ```text
-Moodle tab (lms3.final.edu.tr)          AetherLink web app tab (https://localhost or :3000)
+Moodle tab (lms*.final.edu.tr)          AetherLink web app tab (https://localhost or :3000)
   │ your Moodle login (cookies)            │ sessionStorage "aether.session" (your AetherLink login)
   ▼                                        ▼
   extension side panel ── Bearer token ──▶ AetherLink backend /api/v1 (default http://127.0.0.1:8000)
@@ -66,14 +66,14 @@ Then:
 
 1. Sign in to the AetherLink web app in a tab (`https://localhost` for the Docker stack, or
    `http://localhost:3000` for `npm run dev`).
-2. Open `lms3.final.edu.tr` and sign in to Moodle.
+2. Open your university LMS (for example `lms3.final.edu.tr`) and sign in to Moodle.
 3. Click the AetherLink toolbar button (or the button on the LMS page) to open the panel.
 
 ## Security and privacy
 
 - **Where it runs:** the panel is enabled only on LMS tabs. On Chromium it closes when you switch to any
   other site.
-- **Hosts:** permissions are limited to `lms3.final.edu.tr` and localhost (backend `:8000`, web app `:3000`
+- **Hosts:** permissions are limited to the university LMS sites (`lms.final.edu.tr`, `lms1` to `lms6.final.edu.tr`) and localhost (backend `:8000`, web app `:3000`
   and `https://localhost`).
 - **Uploads are always private** (`visibility=private`), and Ask AI searches only your own documents
   (`include_public: false`). The backend's normal rules still apply: owner-scoped queries, RLS, the
@@ -86,7 +86,8 @@ Then:
 
 ## Limits
 
-- Works only with the university LMS (`lms3.final.edu.tr`) and a local AetherLink stack. The backend address
+- Works only with the university LMS sites (`lms.final.edu.tr`, `lms1` to `lms6.final.edu.tr`) and a local AetherLink stack.
+  `lms1` and `lms2` point to a campus address, so they open only on the campus network or VPN. The backend address
   (`http://127.0.0.1:8000`) and the web app address (`http://localhost:3000`) are defaults in
   [src/lib/rag-api.ts](src/lib/rag-api.ts), and there is no settings screen to change them yet.
 - Loaded by hand from a build. It is not published in any browser store.

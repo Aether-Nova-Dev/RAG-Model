@@ -98,7 +98,7 @@ administrators: see §7.
 | Conversations | `services/conversation_store.py` | Save turns and citations, citation privacy filter, the conversation's collection lock |
 | Admin & safety | `services/user_wipe.py`, `user_health.py`, `audit_log.py`, `integrity_check.py`, `chroma_admin.py`, `system_settings.py` | Wipe, health stats, audit trail, cross-layer check, ChromaDB admin, runtime search settings |
 | Speech | `services/speech.py` | Clients for whisper-voice `/transcribe` (STT) and `/synthesize` (TTS) |
-| Browser extension | `aetherlink-assistant-extension/` | AetherLink Assistant (Chrome and Edge side panel, Firefox sidebar, PR #148): syncs Moodle (`lms3.final.edu.tr`) course files into collections, Ask AI with chat history and a file scope, dictation and Live voice. It calls the same `/api/v1` routes (`documents`, `collections`, `chat`, `speech`) with the login of an open AetherLink tab, and checks file types before sending (`src/lib/file-check.ts`) |
+| Browser extension | `aetherlink-assistant-extension/` | AetherLink Assistant (Chrome and Edge side panel, Firefox sidebar, PR #148): syncs Moodle (`lms.final.edu.tr`, `lms1` to `lms6.final.edu.tr`) course files into collections, Ask AI with chat history and a file scope, dictation and Live voice. It calls the same `/api/v1` routes (`documents`, `collections`, `chat`, `speech`) with the login of an open AetherLink tab, and checks file types before sending (`src/lib/file-check.ts`) |
 | Frontend | `frontend/src/` | `pages/` (one per route), `components/`, `hooks/` (`useUploadQueue`, `useLiveVoice`, `useReadAloud`, `useLiveSearch`), `services/` (API clients, `liveAudio.ts`, sounds), see §6 |
 | Migrations | `backend/alembic/versions/` | 29 revisions, head `c9e4a2b7d1f6` |
 | Evaluation | `backend/evaluation/` | `run.py`, `retrieval_eval.py`, `threshold_eval.py`, `dataset.py` |
@@ -591,7 +591,7 @@ isolation suite, then the full suite. With `CI=true`, database tests fail instea
 | Claim-level answer verification removed (PR #123) | Citations, the grounded prompt and the evidence rule remain |
 | Background voices in live voice (AL-456) | A voice from another device (TV, phone call) can be picked up as a question |
 | Doctors' handwriting | Not supported; normal handwriting is (AL-425 / AL-426) |
-| LMS sync | Merged as the browser extension (PR #148). It works only with the Moodle site `lms3.final.edu.tr` and an AetherLink on `localhost` (its host permissions); it is loaded by hand from a build, not from a browser store |
+| LMS sync | Merged as the browser extension (PR #148). It works only with the university Moodle sites (`lms.final.edu.tr`, `lms1` to `lms6.final.edu.tr`) and an AetherLink on `localhost` (its host permissions); it is loaded by hand from a build, not from a browser store |
 
 When a PR changes behaviour, update the matching document in the same PR (see [README.md](README.md)
 "Keeping docs current").
