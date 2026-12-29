@@ -82,7 +82,8 @@ if (!isFirefoxLike && !isSafariLike) {
 
   // The panel belongs to the LMS only: switched off for the window, switched on per LMS tab,
   // so it closes when you move to any other tab and never opens over other websites.
-  const LMS_TAB = /^https:\/\/lms3\.final\.edu\.tr\//
+  // The university's Moodle sites: lms.final.edu.tr and lms1 to lms6.
+  const LMS_TAB = /^https:\/\/lms[1-6]?\.final\.edu\.tr\//
   const updatePanelForTab = (tabId: number, url?: string) => {
     chrome.sidePanel
       ?.setOptions({tabId, path: 'sidebar/index.html', enabled: LMS_TAB.test(url || '')})
