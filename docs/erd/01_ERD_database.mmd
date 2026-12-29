@@ -10,6 +10,7 @@ erDiagram
     documents ||--o| document_fingerprints : "MinHash signature"
     documents ||--o{ document_fingerprint_bands : "LSH bands"
     users ||--o{ conversations : "owns"
+    collections |o--o{ conversations : "locks (same owner)"
     conversations ||--o{ messages : "holds (same owner)"
     messages ||--o{ citations : "cites (same owner)"
     documents ||--o{ citations : "cited in"
@@ -123,6 +124,7 @@ erDiagram
     conversations {
         uuid id PK
         uuid user_id FK
+        uuid collection_id FK "nullable = all documents"
         varchar title
         timestamptz created_at
         timestamptz updated_at
