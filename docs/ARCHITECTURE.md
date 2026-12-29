@@ -2,11 +2,12 @@
 
 Secure AI-powered document intelligence and context-aware RAG system (team Aether Link, Jira `AL`).
 
-This document describes the system as built on `develop` at commit `83a0eba` (29 Dec 2026, after
-PR #148), plus PowerPoint (PPTX) upload from branch `muhammad-ayyan-pptx`. It was cross-checked against
-the code, `docker-compose.yml` and the live database schema and RLS policies on 27 Dec; the parts added
-since (sign out of all devices, public source view, browser extension, PPTX) were checked against the code
-on 29 Dec. The database schema has not changed since 22 Dec.
+This document describes the system as built on `develop` at commit `098201c` (29 Dec 2026, after
+PR #150). It was cross-checked against the code, `docker-compose.yml` and the live database schema and
+RLS policies on 27 Dec; the parts added since (sign out of all devices, public source view, browser
+extension, PowerPoint upload, chat scope and collection lock) were checked against the code and the
+migrations on 29 Dec. PR #150 changed the schema with two migrations (28 Dec): `conversations.collection_id`,
+and `publish_document()` now keeps a document's collection.
 
 Related documents: who can see what in [PRIVACY_AND_ACCESS.md](PRIVACY_AND_ACCESS.md), data model in
 [ERD.md](ERD.md), data flows in [DFD.md](DFD.md), models and the answer pipeline in
@@ -94,12 +95,12 @@ administrators: see §7.
 | Embedding & vectors | `services/embedding.py`, `vector_store.py` | Ollama embeddings; owner-scoped Chroma reads; `query_authorized_chunks` |
 | Search | `services/keyword_search.py`, `keyword_tokenizer.py`, `hybrid_search.py`, `rank_fusion.py`, `retrieval_filters.py`, `reranker.py`, `live_search_limits.py` | BM25, hybrid (RRF), filters, optional cross-encoder |
 | Answering | `services/qa.py`, `query_intent.py`, `query_rewriter.py`, `conversation_context.py`, `context_window.py`, `grounded_prompt.py`, `prompt_injection.py`, `multi_doc.py`, `answer_confidence.py`, `source_highlight.py`, `llm.py` | Intent routing, retrieval, prompt, hosted LLM with fallback, citations |
-| Conversations | `services/conversation_store.py` | Save turns and citations, citation privacy filter |
+| Conversations | `services/conversation_store.py` | Save turns and citations, citation privacy filter, the conversation's collection lock |
 | Admin & safety | `services/user_wipe.py`, `user_health.py`, `audit_log.py`, `integrity_check.py`, `chroma_admin.py`, `system_settings.py` | Wipe, health stats, audit trail, cross-layer check, ChromaDB admin, runtime search settings |
 | Speech | `services/speech.py` | Clients for whisper-voice `/transcribe` (STT) and `/synthesize` (TTS) |
 | Browser extension | `aetherlink-assistant-extension/` | AetherLink Assistant (Chrome and Edge side panel, Firefox sidebar, PR #148): syncs Moodle (`lms3.final.edu.tr`) course files into collections, Ask AI with chat history and a file scope, dictation and Live voice. It calls the same `/api/v1` routes (`documents`, `collections`, `chat`, `speech`) with the login of an open AetherLink tab, and checks file types before sending (`src/lib/file-check.ts`) |
 | Frontend | `frontend/src/` | `pages/` (one per route), `components/`, `hooks/` (`useUploadQueue`, `useLiveVoice`, `useReadAloud`, `useLiveSearch`), `services/` (API clients, `liveAudio.ts`, sounds), see §6 |
-| Migrations | `backend/alembic/versions/` | 27 revisions, head `a6c2e9f4b8d1` |
+| Migrations | `backend/alembic/versions/` | 29 revisions, head `c9e4a2b7d1f6` |
 | Evaluation | `backend/evaluation/` | `run.py`, `retrieval_eval.py`, `threshold_eval.py`, `dataset.py` |
 | Tests | `backend/tests/`, `frontend/src/**/*.test.ts(x)` | About 1,090 backend test functions (about 1,340 cases with parameters) and 362 frontend Vitest cases (27 Dec) |
 
@@ -324,8 +325,8 @@ authorization step. Errors return 503 with a generic message, never partial unve
 | Endpoint | Modes | Notes |
 |---|---|---|
 | `POST /retrieval/query` | `semantic`, `keyword`, `hybrid` (RRF, k = 60) | Filters, relevance threshold ([RELEVANCE_THRESHOLD.md](RELEVANCE_THRESHOLD.md)), optional `rerank: true` ([RERANKING.md](RERANKING.md)) |
-| `POST /retrieval/keyword` | BM25 | Per-user index cached 300 s |
-| `POST /retrieval/live` | keyword under 3 characters, then the active mode | Search-as-you-type in the UI; per-user rate limits (FR-097) |
+| `POST /retrieval/keyword` | BM25 | Per-user index cached 300 s; optional collection and file scope (PR #150) |
+| `POST /retrieval/live` | keyword under 3 characters, then the active mode | Search-as-you-type in the UI; per-user rate limits (FR-097); optional collection and file scope (PR #150) |
 
 **System Settings (PR #141).** An admin can change search behaviour at run time on `/admin/settings`
 (`GET`/`PUT /api/v1/admin/settings/search`, `POST .../search/reset`): the search mode (hybrid, semantic
@@ -343,26 +344,31 @@ is expected.
 flowchart TD
     Q[Question + conversation_id] --> RL{rate limit<br/>30 / min per user}
     RL --> H[Load recent turns]
-    H --> IR[Intent router: one LLM call<br/>intent + standalone question]
+    H --> SC{Resolve scope: collections, files,<br/>visibility, collection lock}
+    SC -- no indexed document matches --> INS
+    SC -- scoped document ids --> IR[Intent router: one LLM call<br/>intent + standalone question]
     IR -->|conversational| C1[Reply without documents]
     IR -->|general knowledge| GK{documents match strongly?}
     GK -- yes --> DQ
     GK -- no --> C2[General answer, no citations]
     IR -->|out of scope / injection| C3[Controlled refusal]
-    IR -->|document query| DQ[Resolve @filename mentions<br/>follow-ups reuse previous documents]
-    DQ --> HS[Search in the active mode, hybrid by default<br/>authorized chunks only]
+    IR -->|document query| DQ[Resolve @filename mentions inside the scope<br/>follow-ups reuse previous documents]
+    DQ --> HS[Search in the active mode, hybrid by default<br/>scoped, authorized chunks only]
     HS --> CUT[Relevance cut + evidence sufficiency]
     CUT -- not enough --> INS[Not enough information]
     CUT -- enough --> INJ[Remove instruction-like sentences]
     INJ --> CW[Context window ≤ 6,000 tokens]
-    CW --> GP[Grounded prompt: passages in context block, cite n]
+    CW --> GP[Grounded prompt: passages in context block, cite n<br/>active_scope block: collection, visibility, files]
     GP --> LLM[Groq → Alibaba fallback<br/>streamed tokens]
     LLM --> FIN[Check markers, attach sources + highlights,<br/>confidence, comparison analysis]
     FIN --> SAVE[(messages + citations, RLS)]
     FIN --> OUT[Answer + sources]
 ```
 
-Citation markers are checked (invalid `[n]` removed) and confidence is assessed for every answer.
+The scope is resolved in PostgreSQL before any search; an empty scope never falls back to an unscoped
+search. A conversation started with one collection is locked to it (409 on a switch; see
+[API_CHAT.md](API_CHAT.md)). Citation markers are checked (invalid `[n]` removed) and confidence is
+assessed for every answer.
 Full detail: [AI_PIPELINE.md](AI_PIPELINE.md) and [API_CHAT.md](API_CHAT.md).
 
 ### 5.4 Voice: dictation, live voice and Listen
@@ -400,7 +406,7 @@ development `npm run dev` serves it on port 3000 and proxies `/api` to the backe
 |---|---|---|
 | `/` | public | Landing page with guest Q&A over showcase documents |
 | `/login` | guests only | Google sign-in (`/signup`, `/verify-email` redirect here) |
-| `/chat` | signed in | Streamed answers with `[n]` citation chips, sources panel, evidence inspector, scope toggles (private / public), upload panel, Dictate, Live voice, Listen |
+| `/chat` | signed in | Streamed answers with `[n]` citation chips, sources panel, evidence inspector, scope controls (private / public, one collection, chosen files; the collection is locked once the chat starts), upload panel, Dictate, Live voice, Listen. The sidebar groups chats by collection |
 | `/chats` | signed in | All conversations, pinning and organising |
 | `/documents` | signed in | Library, collections, upload queue, document drawer (retry, publish, replace, delete) |
 | `/documents/:documentId/view` | signed in (owner) | Full viewer for your own documents (PDF, image, text) with search and lens. Other users' public files open view only in the chat citation panel |
@@ -496,7 +502,7 @@ Admin-only operations that must cross RLS run as narrow `SECURITY DEFINER` datab
 
 ### 9.3 Migrations
 
-27 revisions in one linear chain, head `a6c2e9f4b8d1`; the full list is in [ERD.md](ERD.md) "Migration
+29 revisions in one linear chain, head `c9e4a2b7d1f6`; the full list is in [ERD.md](ERD.md) "Migration
 chain". The backend container runs `alembic upgrade head` at start. CI fails if there is more than one
 head.
 
@@ -566,7 +572,7 @@ isolation suite, then the full suite. With `CI=true`, database tests fail instea
 | Processing | Extraction, cleaning, chunking, enrichment, embeddings, indexing, errors | Sandbox parsing, OCR (printed and normal handwriting), 400/80-token chunks with page and section, `nomic-embed-text`, Celery with per-user slots, `failed` + Retry |
 | Retrieval | Semantic, keyword, hybrid, filters, re-ranking, threshold | `/retrieval/query` (semantic, keyword, hybrid RRF, filters, optional cross-encoder), `/retrieval/keyword`, `/retrieval/live`; 0.5 / 0.2 thresholds; admin System Settings |
 | Answering | Q&A, rewriting, context window, grounding, insufficient evidence, multi-document | `POST /chat/ask`: intent router with standalone rewrite, 6,000-token window, grounded prompt, evidence rule, comparisons |
-| Conversations | Memory, history, follow-ups | Conversations and messages, recent-turn history, follow-up reformatting, context prioritisation |
+| Conversations | Memory, history, follow-ups | Conversations and messages, recent-turn history, follow-up reformatting, context prioritisation; a conversation can be scoped to one collection or chosen files and stays locked to its collection (PR #150) |
 | Evidence | Citations, evidence inspection, uncertainty, citation privacy | `citations` table, per-source attribution, evidence inspector, `uncertain` badge, citation privacy filter |
 | AI safety | Sufficiency, fabricated citations, prompt injection | Evidence rule, marker check, injection cleaning, router refusal, compromised-answer guard |
 | Quality | Evaluation, security testing | `backend/evaluation/` harness ([EVALUATION.md](EVALUATION.md)); about 1,340 backend and 362 frontend test cases |
