@@ -157,6 +157,8 @@ export const VIEWABLE_MIME_TYPES = new Set([
   'image/png',
   'image/jpeg',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  // PowerPoint is shown through its PDF preview (one page per slide), built in the sandbox.
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 ]);
 
 export function isViewableDocument(doc: Pick<Document, 'mime_type' | 'filename'>): boolean {
@@ -168,7 +170,8 @@ export function isViewableDocument(doc: Pick<Document, 'mime_type' | 'filename'>
     lower.endsWith('.png') ||
     lower.endsWith('.jpg') ||
     lower.endsWith('.jpeg') ||
-    lower.endsWith('.docx')
+    lower.endsWith('.docx') ||
+    lower.endsWith('.pptx')
   );
 }
 

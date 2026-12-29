@@ -30,7 +30,7 @@ export interface UploadRejection {
 // Checks we can do before sending anything (the server re-checks everything)
 export function precheck(file: File): UploadRejection | null {
   if (!ALLOWED_EXTENSIONS.includes(extensionOf(file.name))) {
-    return { kind: 'type', title: 'Unsupported file type', reason: 'Only PDF, DOCX, TXT, PNG and JPG files are allowed.', security: false, retryable: false };
+    return { kind: 'type', title: 'Unsupported file type', reason: 'Only PDF, DOCX, PPTX, TXT, PNG and JPG files are allowed.', security: false, retryable: false };
   }
   if (file.size === 0) {
     return { kind: 'empty', title: 'Empty file', reason: 'The file is empty (0 bytes).', security: false, retryable: false };
@@ -105,7 +105,7 @@ export function describeUploadError(error: unknown): UploadRejection {
       return { kind: 'disguised', title: 'File rejected: security check failed', reason: "MIME mismatch: the file's content does not match its extension (possible disguised file).", security: true, retryable: false };
     }
     if (text.includes('invalid file type')) {
-      return { kind: 'type', title: 'Unsupported file type', reason: 'Only PDF, DOCX, TXT, PNG and JPG files are allowed.', security: false, retryable: false };
+      return { kind: 'type', title: 'Unsupported file type', reason: 'Only PDF, DOCX, PPTX, TXT, PNG and JPG files are allowed.', security: false, retryable: false };
     }
     if (text.includes('size')) {
       return { kind: 'size', title: 'File too large', reason: detail, security: false, retryable: false };

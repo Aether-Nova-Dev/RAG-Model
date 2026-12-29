@@ -147,7 +147,7 @@ function CourseCard({
               : sync === 'Fetching...'
                 ? 'Looking for files…'
                 : skipped
-                  ? `${skipped === '1' ? '1 file was' : `${skipped} files were`} skipped. Only PDF, DOCX, TXT, PNG and JPG files can be read.`
+                  ? `${skipped === '1' ? '1 file was' : `${skipped} files were`} skipped. Only PDF, DOCX, PPTX, TXT, PNG and JPG files can be read.`
                 : sync === 'No files'
                   ? 'This course has no files yet.'
                   : sync === 'Retry'

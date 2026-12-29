@@ -19,7 +19,7 @@ class RetrievalFilters(BaseModel):
     collection_id: Optional[uuid.UUID] = None
     uploaded_from: Optional[date] = None  # inclusive, UTC
     uploaded_to: Optional[date] = None  # inclusive, UTC
-    file_types: Optional[list[Literal["pdf", "docx", "txt"]]] = Field(default=None, min_length=1, max_length=3)
+    file_types: Optional[list[Literal["pdf", "docx", "pptx", "txt"]]] = Field(default=None, min_length=1, max_length=4)
 
     @model_validator(mode="after")
     def _dates_in_order(self) -> "RetrievalFilters":

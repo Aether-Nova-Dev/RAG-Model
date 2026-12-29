@@ -164,7 +164,7 @@ async def test_owner_gets_415_for_unsupported_mime_type(async_client, test_user:
     response = await async_client.get(_url(doc_id), headers=_headers(test_user))
 
     assert response.status_code == 415
-    assert "PDF, TXT, PNG, JPG, and DOCX" in response.json()["detail"]
+    assert "PDF, TXT, PNG, JPG, DOCX and PPTX" in response.json()["detail"]
 
 
 async def test_other_users_private_document_is_404(async_client, test_user: User, test_user_2: User):
