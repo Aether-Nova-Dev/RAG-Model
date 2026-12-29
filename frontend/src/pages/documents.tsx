@@ -726,7 +726,7 @@ export default function DocumentsPage() {
                 }
                 description={
                   docs.length === 0
-                    ? 'Upload a PDF, DOCX, TXT, PNG, or JPG file using the upload panel to index it for search.'
+                    ? 'Upload a PDF, DOCX, PPTX, TXT, PNG, or JPG file using the upload panel to index it for search.'
                     : collectionSharedConflict
                       ? 'Shared documents from other users do not belong to personal collections. Switch back to All documents to browse them.'
                       : 'Try adjusting your search query, file type, or visibility filter.'
