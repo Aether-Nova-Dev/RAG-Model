@@ -109,7 +109,10 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
   // text and join them with what you say next.
   const carryPcmRef = useRef<Float32Array | null>(null);
   const carryTextRef = useRef<string | null>(null);
+  // Two counters, so checking a sound you made never cancels the answer being prepared:
+  // turnRef marks the current answer (runAsk), sttTurnRef the current transcription.
   const turnRef = useRef(0);
+  const sttTurnRef = useRef(0);
   const decisionRef = useRef('');
   const noticeRef = useRef<LiveNotice | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
@@ -225,6 +228,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
   const interrupt = useCallback(() => {
     const current = stateRef.current;
     turnRef.current += 1;
+    sttTurnRef.current += 1;
     sttAbortRef.current?.abort();
     sttAbortRef.current = null;
     carryPcmRef.current = null;
@@ -238,6 +242,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
   /** Release the microphone, playback and any request in flight. */
   const teardown = useCallback(() => {
     turnRef.current += 1;
+    sttTurnRef.current += 1;
     clearSlowTimer();
     playerRef.current?.dispose();
     playerRef.current = null;
@@ -379,7 +384,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
       }
       const audio = concatPcm(carryPcmRef.current, pcm);
       carryPcmRef.current = audio;
-      const turn = ++turnRef.current;
+      const turn = ++sttTurnRef.current;
       // keep the paused look ("Listening") while we work out what you said
       if (!wasPaused) setState('transcribing');
       const controller = new AbortController();
@@ -393,7 +398,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
         });
         text = res.text.trim();
       } catch (err) {
-        if (controller.signal.aborted || turn !== turnRef.current) return;
+        if (controller.signal.aborted || turn !== sttTurnRef.current) return;
         carryPcmRef.current = null;
         sttFailCountRef.current += 1;
         const status = err instanceof TranscriptionError ? err.status : undefined;
@@ -406,7 +411,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
         if (!(wasPaused && resumeReply())) backToListening();
         return;
       }
-      if (turn !== turnRef.current) return;
+      if (turn !== sttTurnRef.current) return;
       sttAbortRef.current = null;
       carryPcmRef.current = null;
       sttFailCountRef.current = 0;
@@ -431,6 +436,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
       if (STOP_PHRASE.test(text)) {
         decisionRef.current = `stopped: "${text}"`;
         carryTextRef.current = null;
+        turnRef.current += 1; // the dropped answer must not report an error or speak
         dropReply();
         backToListening();
         return;
@@ -501,7 +507,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
           if (s === 'speaking' || s === 'thinking') pauseReply();
           else if (s === 'transcribing') {
             // you kept talking after a short pause: drop that transcription, the audio is carried over
-            turnRef.current += 1;
+            sttTurnRef.current += 1;
             sttAbortRef.current?.abort();
             sttAbortRef.current = null;
             setState('listening');
