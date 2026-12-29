@@ -10,7 +10,8 @@ WORKDIR /app
 RUN pip install --no-cache-dir \
     PyPDF2==3.0.1 \
     python-docx==1.1.2 \
-    pymupdf==1.24.10
+    pymupdf==1.24.10 \
+    python-pptx==1.0.2
 
 COPY runner.py /app/runner.py
 
