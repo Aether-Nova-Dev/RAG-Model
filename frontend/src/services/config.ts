@@ -14,7 +14,7 @@ export const MAX_RECORDING_SECONDS = 120;
 // batch is sent in a queue that waits out the per-minute upload limit (AL-459).
 export const UPLOAD_BATCH_MAX_FILES = 1000;
 // FR-084 / AL-344: PNG and JPG images are read with OCR on the server.
-export const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.png', '.jpg', '.jpeg'];
+export const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.pptx', '.txt', '.png', '.jpg', '.jpeg'];
 
 // Firebase Web SDK public client configuration (read exclusively from Vite env vars).
 export const FIREBASE_CONFIG = {
