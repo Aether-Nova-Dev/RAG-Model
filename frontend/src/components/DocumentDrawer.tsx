@@ -87,7 +87,7 @@ export default function DocumentDrawer({
   const drawerRef = useRef<HTMLElement>(null);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState('');
-  const [copiedHash, setCopiedHash] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
   const [busy, setBusy] = useState<
     null | 'download' | 'rename' | 'replace' | 'delete' | 'move' | 'publish' | 'showcase' | 'retry'
   >(null);
@@ -100,7 +100,7 @@ export default function DocumentDrawer({
     setRenaming(action === 'rename');
     setConfirmDelete(false);
     setConfirmPublish(action === 'publish');
-    setCopiedHash(false);
+    setCopiedId(false);
     setName(doc?.filename ?? '');
     if (doc && action === 'replace') replaceInput.current?.click();
     // Runs once per opened document.
@@ -246,13 +246,13 @@ export default function DocumentDrawer({
     }
   }
 
-  async function copyHash() {
+  async function copyId() {
     try {
-      await navigator.clipboard.writeText(current.file_hash);
-      setCopiedHash(true);
-      setTimeout(() => setCopiedHash(false), 1600);
+      await navigator.clipboard.writeText(current.id);
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 1600);
     } catch {
-      toast.error('Copy failed', 'Could not copy SHA-256 hash.');
+      toast.error('Copy failed', 'Could not copy the document ID.');
     }
   }
 
@@ -416,21 +416,21 @@ export default function DocumentDrawer({
             </div>
           )}
           <div className="flex items-center justify-between gap-4 px-4 py-2.5">
-            <dt className="text-xs font-medium text-muted-foreground">SHA-256</dt>
+            <dt className="text-xs font-medium text-muted-foreground">Document ID</dt>
             <dd className="flex items-center gap-1.5">
-              <span className="font-mono text-xs text-muted-foreground" title={current.file_hash}>
-                {current.file_hash.slice(0, 16)}…
+              <span className="font-mono text-xs text-muted-foreground" title={current.id}>
+                {current.id.slice(0, 8)}…
               </span>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 className="size-6 rounded-md text-muted-foreground hover:text-foreground"
-                aria-label="Copy SHA-256 hash"
-                title={copiedHash ? 'Copied!' : 'Copy full SHA-256 hash'}
-                onClick={() => void copyHash()}
+                aria-label="Copy document ID"
+                title={copiedId ? 'Copied!' : 'Copy full document ID'}
+                onClick={() => void copyId()}
               >
-                {copiedHash ? (
+                {copiedId ? (
                   <Check className="size-3.5 text-[var(--success)]" aria-hidden="true" />
                 ) : (
                   <Copy className="size-3.5" aria-hidden="true" />
