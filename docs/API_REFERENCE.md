@@ -1,6 +1,6 @@
 # API Reference
 
-Every endpoint of the backend on `develop` (`2bcd227`, 27 Dec 2026), checked against the live OpenAPI
+Every endpoint of the backend on `develop` (`83a0eba`, 29 Dec 2026), checked against the live OpenAPI
 schema. Base path: `/api/v1`. Interactive documentation with full schemas: `http://localhost:8000/docs`
 (Swagger) or `/redoc` (the port is `BACKEND_PORT`, 8000 by default).
 
@@ -51,11 +51,11 @@ with role `admin`. Rules that apply everywhere:
 | PUT | `/documents/{id}` | user (owner) | Replace the file and/or change its collection; 202, re-indexed in the background |
 | POST | `/documents/{id}/retry` | user (owner) | Re-queue a failed document; 202 |
 | POST | `/documents/{id}/publish` | user (owner) | Publish an indexed private document as a new public document; 201 |
-| GET | `/documents/{id}/content` | user | Inline view. The owner gets the file; any other signed-in user gets only the safe preview copy of an indexed public document (PDF, PNG, JPG or text), audit-logged as `public_document_viewed`; anything else is 404 |
+| GET | `/documents/{id}/content` | user | Inline view. The owner gets the file (a PPTX as its PDF slide preview; 409 until it is ready); any other signed-in user gets only the safe preview copy of an indexed public document (PDF, PNG, JPG or text; DOCX and PPTX as a PDF), audit-logged as `public_document_viewed`; anything else is 404 |
 | GET | `/documents/{id}/download` | user (owner) | Original file; other users get 404 and an audit entry `download_blocked` |
 | DELETE | `/documents/{id}` | user (owner; admin for public) | Delete the document, its chunks, vectors, images and files; 204 |
 
-Supported types: `.pdf`, `.docx`, `.txt`, `.png`, `.jpg`, `.jpeg`; at most 1 GB per file and 1,000 files
+Supported types: `.pdf`, `.docx`, `.pptx`, `.txt`, `.png`, `.jpg`, `.jpeg`; at most 1 GB per file and 1,000 files
 per selection; uploads are rate-limited to 60 files per minute per user, and the upload list waits on 429 and continues (AL-459). Statuses: `queued`, `scanning`, `processing`, `indexed`, `failed`, `rejected` (and the older
 `pending`). See [ARCHITECTURE.md](ARCHITECTURE.md) §4.
 
