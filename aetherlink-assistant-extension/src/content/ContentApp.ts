@@ -27,7 +27,13 @@ export default function createContentApp(): HTMLDivElement {
     pill.setAttribute('aria-label', `Open ${PRODUCT_NAME} sidebar`)
     pill.title = `Open ${PRODUCT_NAME}. Drag it up or down to move it.`
     makeMovable(container, pill, () => {
-      chrome.runtime.sendMessage({type: 'openSidebar'})
+      // A page opened before the extension was reloaded holds a dead copy of this script:
+      // the button removes itself instead of throwing "Extension context invalidated".
+      if (!chrome.runtime?.id) {
+        container.remove()
+        return
+      }
+      chrome.runtime.sendMessage({type: 'openSidebar'}).catch(() => {})
     })
   }
 
