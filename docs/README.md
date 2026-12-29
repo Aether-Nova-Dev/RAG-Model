@@ -47,18 +47,16 @@ Everything here describes the code on `develop`. Start with the [project README]
 | [erd/](erd/) | `01_ERD_database` (.mmd source, .png) |
 | [dfd/](dfd/) | `02`–`06` data flow diagrams (.mmd source, .png) |
 | [ai_pipeline.mmd](ai_pipeline.mmd) · [ai_pipeline.png](ai_pipeline.png) | AI pipeline overview |
-| [presentation/](presentation/) | Slides 01–06 as PNG; HTML sources in `presentation/src/` |
-| [tools/render_docs.py](tools/render_docs.py) | Renders the slides and diagrams to PNG |
+| [presentation/](presentation/) | 13 data-flow slides as PNG (`slide-01`–`slide-13`), with every limit; the .pptx deck stays local |
+| [tools/render_docs.py](tools/render_docs.py) | Renders the diagrams to PNG |
 | [../DESIGN.md](../DESIGN.md) · [../PRODUCT.md](../PRODUCT.md) | UI design rules and product context (roles, routes, copy rules) |
 
 ### Re-rendering images
 
-The `.mmd` and `.html` files are the sources; the PNGs are generated from them. After editing a source:
+The `.mmd` files are the sources; the diagram PNGs are generated from them. After editing a source:
 
 ```bash
-python -I docs/tools/render_docs.py            # everything
-python -I docs/tools/render_docs.py slides     # presentation only
-python -I docs/tools/render_docs.py diagrams   # ERD, DFDs, AI pipeline
+python -I docs/tools/render_docs.py            # ERD, DFDs, AI pipeline
 ```
 
 Needs Chrome or Edge, Pillow, and internet access for Mermaid (pinned with an SRI hash).

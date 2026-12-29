@@ -13,10 +13,8 @@ git log develop --merges --first-parent --format='%cs %s%n%b'
 
 | Planned | Where it lands |
 |---|---|
-| LMS synchronisation (Faisal) | Branch `feature/aetherlink-extension-integration`, to be reopened as a PR into `develop` |
+| Docs for PRs #146-#150, data-flow slides with every limit (`docs/presentation/slide-01` – `slide-13`), detailed AI pipeline diagram, extension README | PR from `muhammad-ayyan-pptx`: `docs/presentation/`, `docs/ai_pipeline.mmd`; old slide sources (`presentation/src`) and the `slides` mode of `render_docs.py` removed |
 | Background voices in Live voice (AL-456) | `services/liveAudio.ts`, `useLiveVoice.ts` |
-| View shared public sources from chat citations, as their safe preview, view only (PR #146) | `documents.py` (`/content`), `SourcePreviewPanel.tsx`, audit event `public_document_viewed` |
-| Sign out of all devices (AL-458, FR-118) | `auth.py` (`POST /auth/logout-all`), `auth_state.py`, `deps.py`, Sessions section in `AccountModal.tsx`, audit event `auth_signed_out_everywhere` |
 | Next items | Add a row here when the PR is opened |
 
 ---
@@ -25,6 +23,10 @@ git log develop --merges --first-parent --format='%cs %s%n%b'
 
 | Date | PR | Change |
 |---|---|---|
+| 2026-12-29 | #150 | PowerPoint (PPTX) upload: indexed slide by slide (slide title as section, text boxes, tables, speaker notes, pictures to OCR); everyone, the owner included, views it as a PDF preview with one page per slide; `.pptx` in the web app, the extension and the `file_types` filter. Also brings Ahmed's chat scope (28 Dec): `collection_ids` / `document_ids` on chat, keyword and live search, resolved in PostgreSQL and fail-closed when empty; a chat started with one collection is locked to it (`conversations.collection_id`, migration `c9e4a2b7d1f6`); an `<active_scope>` block in the prompt; the history grouped by collection; publishing keeps the collection and rebuilds the copy's chunk rows (migration `b8d3f1a2c4e5`). The extension's panel now opens only on LMS tabs |
+| 2026-12-29 | #148 | AetherLink Assistant browser extension (`aetherlink-assistant-extension/`): syncs Moodle (LMS) course files into AetherLink collections, Ask AI with chat history and a file scope, dictation and Live voice; uses the login of an open AetherLink tab; files the server would refuse are skipped before sending, so an account is not quarantined |
+| 2026-12-28 | #147 | Sign out of all devices (AL-458, FR-118): `POST /auth/logout-all`, per-user cutoff in Redis, Sessions section in the account window, audit event `auth_signed_out_everywhere` |
+| 2026-12-27 | #146 | View shared public sources from chat citations, as their safe preview, view only; each view is audit-logged as `public_document_viewed` |
 | 2026-12-27 | #145 | No raw exception text in ChromaDB admin console or `/retrieval/query` errors: fixed 503/500 messages, details only in the backend log |
 | 2026-12-27 | #144 | Documentation overhaul: architecture, data flow (incl. Live voice) and ER diagrams, privacy and access page (admins read chunk text by design), API and configuration references |
 | 2026-12-27 | #143 | Upload queue: no per-user document cap, 1,000 files per selection, 60 files per minute, the upload list waits on 429 and continues (AL-459) |

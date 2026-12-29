@@ -1,7 +1,7 @@
 # API Reference
 
-Every endpoint of the backend on `develop` (`2bcd227`, 27 Dec 2026), checked against the live OpenAPI
-schema. Base path: `/api/v1`. Interactive documentation with full schemas: `http://localhost:8000/docs`
+Every endpoint of the backend on `develop` (`098201c`, 29 Dec 2026, after PR #150), checked against the live
+OpenAPI schema on 27 Dec and against the code for the changes since (PRs #146-#150). Base path: `/api/v1`. Interactive documentation with full schemas: `http://localhost:8000/docs`
 (Swagger) or `/redoc` (the port is `BACKEND_PORT`, 8000 by default).
 
 **Auth column:** *public* = no token · *user* = `Authorization: Bearer <access token>` · *admin* = user
@@ -51,11 +51,11 @@ with role `admin`. Rules that apply everywhere:
 | PUT | `/documents/{id}` | user (owner) | Replace the file and/or change its collection; 202, re-indexed in the background |
 | POST | `/documents/{id}/retry` | user (owner) | Re-queue a failed document; 202 |
 | POST | `/documents/{id}/publish` | user (owner) | Publish an indexed private document as a new public document; 201 |
-| GET | `/documents/{id}/content` | user | Inline view. The owner gets the file; any other signed-in user gets only the safe preview copy of an indexed public document (PDF, PNG, JPG or text), audit-logged as `public_document_viewed`; anything else is 404 |
+| GET | `/documents/{id}/content` | user | Inline view. The owner gets the file (a PPTX as its PDF slide preview; 409 until it is ready); any other signed-in user gets only the safe preview copy of an indexed public document (PDF, PNG, JPG or text; DOCX and PPTX as a PDF), audit-logged as `public_document_viewed`; anything else is 404 |
 | GET | `/documents/{id}/download` | user (owner) | Original file; other users get 404 and an audit entry `download_blocked` |
 | DELETE | `/documents/{id}` | user (owner; admin for public) | Delete the document, its chunks, vectors, images and files; 204 |
 
-Supported types: `.pdf`, `.docx`, `.txt`, `.png`, `.jpg`, `.jpeg`; at most 1 GB per file and 1,000 files
+Supported types: `.pdf`, `.docx`, `.pptx`, `.txt`, `.png`, `.jpg`, `.jpeg`; at most 1 GB per file and 1,000 files
 per selection; uploads are rate-limited to 60 files per minute per user, and the upload list waits on 429 and continues (AL-459). Statuses: `queued`, `scanning`, `processing`, `indexed`, `failed`, `rejected` (and the older
 `pending`). See [ARCHITECTURE.md](ARCHITECTURE.md) §4.
 
@@ -67,15 +67,15 @@ per selection; uploads are rate-limited to 60 files per minute per user, and the
 | POST | `/collections` | user | Create (`{name}`, unique per user); 201 |
 | GET | `/collections/{id}` | user (owner) | One collection |
 | PUT | `/collections/{id}` | user (owner) | Rename |
-| DELETE | `/collections/{id}` | user (owner) | Delete; its documents become "Uncategorized"; 204 |
+| DELETE | `/collections/{id}` | user (owner) | Delete; its documents become "Uncategorized" and conversations locked to it become unscoped; 204 |
 
 ## Search — `api/v1/retrieval.py`, `keyword_search.py`, `live_search.py`
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/retrieval/query` | user | `query`, `mode` (`semantic` / `keyword` / `hybrid`), `top_k` (≤ 50), filters, `min_relevance`, `rerank`, `include_public` / `include_private`. Returns authorised chunks, `no_relevant_results`, `reranked` |
-| POST | `/retrieval/keyword` | user | BM25 keyword search |
-| POST | `/retrieval/live` | user | Search-as-you-type: keyword under 3 characters, hybrid from 3; per-user rate limits |
+| POST | `/retrieval/query` | user | `query`, `mode` (`semantic` / `keyword` / `hybrid`), `top_k` (≤ 50), filters, `min_relevance`, `rerank`, `include_public` / `include_private`. Filter `file_types` takes `pdf`, `docx`, `pptx`, `txt`. Returns authorised chunks, `no_relevant_results`, `reranked` |
+| POST | `/retrieval/keyword` | user | BM25 keyword search; optional `collection_ids` / `document_ids` (1-100 each) narrow it, an unknown or foreign collection is 404 |
+| POST | `/retrieval/live` | user | Search-as-you-type: keyword under 3 characters, hybrid from 3; per-user rate limits; optional `collection_ids` / `document_ids` like keyword search (an empty scope returns no results) |
 
 Details: [RETRIEVAL_AUTHORIZATION.md](RETRIEVAL_AUTHORIZATION.md), [RELEVANCE_THRESHOLD.md](RELEVANCE_THRESHOLD.md),
 [RERANKING.md](RERANKING.md).
@@ -84,8 +84,8 @@ Details: [RETRIEVAL_AUTHORIZATION.md](RETRIEVAL_AUTHORIZATION.md), [RELEVANCE_TH
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/chat/ask` | user | Ask a question; JSON or `text/event-stream`; 30 per minute |
-| GET | `/chat/conversations` | user | Own conversations |
+| POST | `/chat/ask` | user | Ask a question; JSON or `text/event-stream`; 30 per minute. Optional `collection_ids` / `document_ids` scope; a conversation started with one collection is locked to it (409 on a switch) |
+| GET | `/chat/conversations` | user | Own conversations, with `collection_id` / `collection_name` |
 | GET | `/chat/conversations/{id}` | user (owner) | One conversation with messages and sources |
 | DELETE | `/chat/conversations/{id}` | user (owner) | Delete; 204 |
 

@@ -11,7 +11,7 @@ them in `.env` for production.
 | Upload size (API) | `MAX_UPLOAD_BYTES` (`config.py`, `.env`) | 25 MB | 1 GB | The rule itself. The API checks the size header and again while streaming. |
 | Upload panel | `MAX_UPLOAD_BYTES` (`frontend/src/services/config.ts`) | 25 MB | 1 GB | The browser refuses bigger files before sending them. Must match the API. |
 | nginx | `client_max_body_size` (`frontend/nginx.conf`) | 30 MB | 1100 MB | Room for multipart overhead. Uploads are streamed to the API (`proxy_request_buffering off`), not saved inside the nginx container first. Proxy timeouts 600 s. |
-| ClamAV | `CLAMD_CONF_StreamMaxLength`, `MaxFileSize`, `MaxScanSize` (`docker-compose.yml`) | 30 MB / default / default | 1100 MB / 1100 MB / 2000 MB | clamd must accept the whole stream and scan all of it, including unpacked DOCX/PDF content. |
+| ClamAV | `CLAMD_CONF_StreamMaxLength`, `MaxFileSize`, `MaxScanSize` (`docker-compose.yml`) | 30 MB / default / default | 1100 MB / 1100 MB / 2000 MB | clamd must accept the whole stream and scan all of it, including unpacked DOCX/PPTX/PDF content. |
 | ClamAV client | `CLAMAV_TIMEOUT_SECONDS` | 25 s | 600 s | Streaming and scanning 1 GB takes minutes. |
 | Sandbox input | `PARSER_MAX_INPUT_BYTES` (`docker/parser/runner.py`) | 30 MB | 1100 MB | Stdin mode now copies the file 1 MB at a time and stops as soon as it is too big. |
 | Sandbox scratch space | `PARSER_TMPFS_SIZE` | 64 MB (fixed) | 1200 MB | In stdin mode the whole file lives in the `/tmp` tmpfs. |

@@ -1,7 +1,7 @@
 # Data Flow Diagrams (DFD)
 
 How data moves through Aether Link, from the outside world down to the internal processes and data
-stores. Based on the code in `backend/app/` and `frontend/src/` on `develop` (`2bcd227`, 27 Dec 2026).
+stores. Based on the code in `backend/app/` and `frontend/src/` on `develop` (`098201c`, 29 Dec 2026, after PR #150).
 
 Answers come from **hosted LLM APIs** (Groq, then Alibaba), drawn as an external entity. Embeddings
 (Ollama), OCR (`whisper`) and speech (`whisper-voice`) run in our own containers and are drawn inside
@@ -144,10 +144,10 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Qn([Question]) --> A0[4.0 Rate limit<br/>load history]
+    Qn([Question]) --> A0[4.0 Rate limit, load history,<br/>resolve scope: collection, files]
     A0 --> A1[4.1 Intent router<br/>hosted LLM]
     A1 -- "chat / general / refusal" --> Dir([Direct reply, no documents])
-    A1 -- "document question" --> A2[4.2 Search in the active mode<br/>hybrid by default<br/>own private + public]
+    A1 -- "document question" --> A2[4.2 Search in the active mode<br/>hybrid by default<br/>own private + public,<br/>only inside the scope]
     A2 --> A3[4.3 Re-check every passage<br/>against PostgreSQL RLS]
     A3 --> A4[4.4 Relevance cut-off<br/>enough evidence?]
     A4 -- "no" --> N([Not enough information])

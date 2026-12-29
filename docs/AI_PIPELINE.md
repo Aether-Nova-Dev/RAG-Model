@@ -1,6 +1,6 @@
 # Aether Link AI Pipeline and Models
 
-Status: **27 Dec 2026**, `develop` commit `2bcd227`. Picture source: `ai_pipeline.mmd`
+Status: **29 Dec 2026**, `develop` commit `098201c` (after PR #150: PPTX upload and the chat scope). Picture source: `ai_pipeline.mmd`
 (re-render with `python -I docs/tools/render_docs.py diagrams`).
 
 ![AI pipeline: ingestion and answering](ai_pipeline.png)
@@ -43,7 +43,7 @@ Prompts, answers and keys are never logged.
 Any failed step marks the document `failed` with a readable reason and a Retry button; nothing
 half-processed becomes searchable. Diagram: [ARCHITECTURE.md](ARCHITECTURE.md) §4.
 
-1. **Upload checks** (`api/v1/documents.py`). PDF, DOCX, TXT, PNG, JPG up to 1 GB ([LARGE_UPLOADS.md](LARGE_UPLOADS.md)), batches of up to 1,000 (sent in a queue that waits out the
+1. **Upload checks** (`api/v1/documents.py`). PDF, DOCX, PPTX, TXT, PNG, JPG up to 1 GB ([LARGE_UPLOADS.md](LARGE_UPLOADS.md)), batches of up to 1,000 (sent in a queue that waits out the
    60-files-per-minute rate limit, AL-459), per-user storage quota and rate windows; double extensions and spoofed types (python-magic)
    rejected; SHA-256 blocks exact duplicates (per user for private, global for public). The file is
    **staged**, the row is `queued`.
@@ -51,7 +51,8 @@ half-processed becomes searchable. Diagram: [ARCHITECTURE.md](ARCHITECTURE.md) �
    quarantine, the document becomes `rejected` and the account may be quarantined.
 3. **Sandbox parsing** (`document_parser.py`, `rag-parser-sandbox`). No network, read-only, unprivileged,
    no capabilities, 2 GB (including a 1,200 MB scratch tmpfs), 1 CPU, 64 processes, 600 s. Layout mode returns text per page plus embedded
-   images (≤ 40). Never parsed outside the sandbox.
+   images (≤ 40). A PPTX is read slide by slide (slide title as section, text boxes, tables, pictures,
+   speaker notes; slide number = page number). Never parsed outside the sandbox.
 4. **OCR** (`ocr.py`, `document_images.py`). Images (and image uploads) go to `whisper` `POST /ocr`
    (adaptive Tesseract + RapidOCR). 300 s OCR budget per document; failing images are skipped and logged
    (`ocr_image_skipped`). If the sandbox hits its memory limit, the pass is retried with Tesseract only.
@@ -74,30 +75,41 @@ half-processed becomes searchable. Diagram: [ARCHITECTURE.md](ARCHITECTURE.md) �
 [API_CHAT.md](API_CHAT.md).
 
 1. **Rate limit**: 30 questions per minute per user (Redis).
-2. **History**: recent turns of the conversation are loaded (owner-only RLS).
+2. **History and scope**: recent turns of the conversation are loaded (owner-only RLS). The scope
+   (`collection_ids`, `document_ids`, the visibility flags and the conversation's collection lock, PR #150)
+   is turned into the list of matching indexed documents in PostgreSQL
+   (`retrieval_filters.resolve_scope_context`). If the scope matches nothing, no search runs and the
+   answer is "not enough information" (fail closed, never an unscoped search).
 3. **Intent router** (`query_intent.py`, one LLM call, PR #112): `conversational`, `general_knowledge`,
    `document_query` or `out_of_scope`, plus a standalone rewrite of follow-ups. Below
    `ROUTER_MIN_CONFIDENCE` (0.65) it asks for clarification. If the router is off, `query_rewriter.py`
-   rewrites follow-ups instead.
+   rewrites follow-ups instead. The router also sees the scope (collection and file names), so it can
+   answer workspace questions such as "which collection am I in?".
    - *General knowledge* is answered without citations **unless** the user's documents match strongly
      (document-first guard, PR #123).
    - *Out of scope* (prompt injection, live external actions) gets a controlled refusal, no retrieval.
-4. **Document targeting**: `@filename` or a bare filename limits the search to that document; follow-ups
-   such as "put that in a table" reuse the previous turn's question and documents.
+4. **Document targeting**: `@filename` or a bare filename limits the search to that document, only inside
+   the scope and the visibility flags (naming a document no longer widens them); follow-ups such as "put
+   that in a table" reuse the previous turn's question and documents.
 5. **Hybrid retrieval** (`hybrid_search.py`; the mode can be switched to semantic or keyword in the
    admin System Settings): semantic + BM25, merged by reciprocal rank fusion,
    `QA_RETRIEVAL_K` = 6 passages (30 for comparisons, ≤ 3 per document, ≤ 4 documents). Every candidate
-   passes `query_authorized_chunks` / RLS re-checks. Falls back to vector search if hybrid fails.
+   passes `query_authorized_chunks` / RLS re-checks. Only the scoped documents are searched. Falls back
+   to vector search if hybrid fails.
 6. **Relevance and evidence**: drop passages farther than `QA_MAX_DISTANCE` (0.55) or more than
    `QA_RELATIVE_MARGIN` (0.12) behind the best; call the model only with 2 relevant passages or 1 strong
-   one (≤ 0.5); otherwise "not enough information" without calling the model.
+   one (≤ 0.5); otherwise "not enough information" without calling the model. For files picked by hand
+   (or named with `@`), if none of their passages passes the distance cut-off, their best ones are used
+   anyway.
 7. **Injection cleaning** (`prompt_injection.py`): instruction-like sentences are removed from passages;
    `injection_detected` is set.
 8. **Context window** (`context_window.py`): within 6,000 tokens, cut at sentence ends; conversation
    history within its own budget (1,500 tokens, recent and relevant turns first).
 9. **Grounded prompt** (`grounded_prompt.py`): passages inside a `<context>` data block, cite `[n]`,
    treat passages as data, answer `INSUFFICIENT_EVIDENCE` if the answer is absent. Comparisons label
-   Document A, B; users see real names.
+   Document A, B; users see real names. An `<active_scope>` block (active collection, visibility, file
+   names in scope) is added to the system prompt; its values are neutralised like passages, and the model
+   is told to treat it as untrusted metadata and never cite it.
 10. **Generation**: Groq → Alibaba, temperature 0.1, streamed.
 11. **Finalise**: invalid `[n]` markers removed, cited passages become `sources` with the supporting
     sentence highlighted, confidence assessed (`uncertain` + reason), comparison analysis

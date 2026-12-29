@@ -4,10 +4,10 @@ Aether Link stores relational data in **PostgreSQL 17**: 13 application tables p
 
 | Checked against | Value |
 |---|---|
-| Branch | `develop` (commit `2bcd227`, 27 Dec 2026; no schema change since 22 Dec) |
-| Migration head | `a6c2e9f4b8d1` (per-user storage limit, FR-085 / AL-351) |
-| Sources | SQLAlchemy models in `backend/app/models/`, the migrations in `backend/alembic/versions/`, and the live database's columns, foreign keys, RLS flags and policies (read 27 Dec 2026) |
-| Last updated | 27 Dec 2026 |
+| Branch | `develop` (commit `098201c`, 29 Dec 2026, after PR #150) |
+| Migration head | `c9e4a2b7d1f6` (`conversations.collection_id`, the collection lock of a chat, PR #150) |
+| Sources | SQLAlchemy models in `backend/app/models/`, the migrations in `backend/alembic/versions/`, and the live database's columns, foreign keys, RLS flags and policies (read 27 Dec 2026; the two migrations of 28 Dec checked against their code on 29 Dec) |
+| Last updated | 29 Dec 2026 |
 
 Search vectors are **not** in PostgreSQL: they live in ChromaDB (one private collection per user,
 `user_{user_id}_private`, plus the shared `public_knowledge` collection). `document_chunks.chroma_id`
@@ -29,6 +29,7 @@ erDiagram
     documents ||--o| document_fingerprints : "MinHash signature"
     documents ||--o{ document_fingerprint_bands : "LSH bands"
     users ||--o{ conversations : "owns"
+    collections |o--o{ conversations : "locks (same owner)"
     conversations ||--o{ messages : "holds (same owner)"
     messages ||--o{ citations : "cites (same owner)"
     documents ||--o{ citations : "cited in"
@@ -142,6 +143,7 @@ erDiagram
     conversations {
         uuid id PK
         uuid user_id FK
+        uuid collection_id FK "nullable = all documents"
         varchar title
         timestamptz created_at
         timestamptz updated_at
@@ -191,6 +193,7 @@ erDiagram
 | document → chunks, images, fingerprints, bands, citations | CASCADE | A document's derived data goes with it |
 | image → chunk (`image_id`) | SET NULL | A chunk can outlive the stored image file |
 | (collection_id, user_id) → collections (id, user_id) | SET NULL (collection_id only) | Composite key: a document can only sit in a collection of the **same** owner |
+| (collection_id, user_id) on conversations → collections (id, user_id) | SET NULL (collection_id only) | Composite key `fk_conversations_collection_owner`: a chat can only be locked to a collection of the **same** owner; deleting the collection keeps the chat and unlocks it |
 | (conversation_id, user_id) → conversations (id, user_id) | CASCADE | Composite key: a message can only belong to a conversation of the **same** owner |
 | (message_id, user_id) → messages (id, user_id) | CASCADE | Composite key: a citation can only belong to a message of the **same** owner |
 | role → user_roles | RESTRICT | A role in use cannot be deleted |
@@ -220,7 +223,7 @@ narrow job that RLS would otherwise block; each checks the caller's `app.user_id
 
 | Object | Kind | Migration | What it does |
 |---|---|---|---|
-| `publish_document(...)` | SECURITY DEFINER function | `26d21e70da5d` (AL-184) | Copies a private document (row, chunks, images) to a new public document |
+| `publish_document(...)` | SECURITY DEFINER function | `26d21e70da5d` (AL-184), `b8d3f1a2c4e5` (PR #150) | Copies a private document (row, chunks, images) to a new public document; since PR #150 the public copy keeps its collection. The publish service then rebuilds the copy's `document_chunks` rows from the copied vectors (no re-embedding), so keyword search finds it |
 | `begin_user_wipe` / `complete_user_wipe` / `delete_user_owned_records` | SECURITY DEFINER functions | `cff4ae890625` (AL-261), `e7f3b1c9a2d4` (AL-263) | Admin wipe of one user's data; a security quarantine stays in place |
 | `admin_user_health_stats(uuid[])` | SECURITY DEFINER function | `f2a8c41d9b37` (AL-272) | Document count, storage and last activity per user for the admin page, numbers only |
 | `trg_users_sync_user_roles` → `sync_user_roles()` | trigger | `a7c3e5f2b801` (AL-123) | Keeps `user_roles` in step with `users.role` |
@@ -279,6 +282,8 @@ narrow job that RLS would otherwise block; each checks the caller's `app.user_id
 | 24 | `d5e1a7c3b9f2` | 19 Dec | `scanning` / `rejected` statuses, `staged_at` (FR-091) |
 | 25 | `e8b4c2d6f1a7` | 20 Dec | safe preview copy columns (FR-091 / AL-376) |
 | 26 | `e7f3b1c9a2d4` | 21 Dec | `users.wipe_in_progress`; wipe keeps a security quarantine (AL-263) |
-| 27 | `a6c2e9f4b8d1` | 22 Dec | `users.storage_limit_bytes`, admin-set storage limit (FR-085 / AL-351) — **head** |
+| 27 | `a6c2e9f4b8d1` | 22 Dec | `users.storage_limit_bytes`, admin-set storage limit (FR-085 / AL-351) |
+| 28 | `b8d3f1a2c4e5` | 28 Dec | `publish_document` keeps `collection_id` (PR #150) |
+| 29 | `c9e4a2b7d1f6` | 28 Dec | `conversations.collection_id` + owner-scoped composite FK, the chat collection lock (PR #150) — **head** |
 
 CI checks there is exactly one head (`backend/tests/test_alembic_single_head.py`).

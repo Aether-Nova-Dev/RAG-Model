@@ -1,6 +1,6 @@
 # Aether Link — Secure Document Intelligence & Context-Aware RAG
 
-> **Team:** Aether Link (Jira project `AL`) · **Branch documented:** `develop` (`2bcd227`, 27 Dec 2026, after PR #143)
+> **Team:** Aether Link (Jira project `AL`) · **Branch documented:** `develop` (`098201c`, 29 Dec 2026, after PR #150)
 > **Repository:** `Aether-Nova-Dev/RAG-Model`
 
 Aether Link lets each user upload their own documents and ask questions about them, by typing or by
@@ -13,7 +13,7 @@ as by the API.
 > included, in the ChromaDB console. They cannot download other users' private original files or read
 > their conversations. Details: [docs/PRIVACY_AND_ACCESS.md](docs/PRIVACY_AND_ACCESS.md).
 
-![System architecture](docs/presentation/01_system_architecture.png)
+![System map: every part and its limit](docs/presentation/slide-02.png)
 
 ---
 
@@ -22,11 +22,12 @@ as by the API.
 | Area | Features |
 |---|---|
 | **Accounts** | Google Sign-In (Firebase) exchanged for our own JWT session; roles `user` / `admin`; guests on the landing page |
-| **Documents** | Upload PDF, DOCX, TXT, PNG, JPG (≤ 1 GB each, up to 1,000 per selection, sent in a queue at 60 files per minute); private or public; collections; re-index, retry, publish, delete; safe in-browser viewer; owner-only download |
+| **Documents** | Upload PDF, DOCX, PPTX, TXT, PNG, JPG (≤ 1 GB each, up to 1,000 per selection, sent in a queue at 60 files per minute); private or public; collections; re-index, retry, publish, delete; safe in-browser viewer; owner-only download |
 | **Processing** | Staged upload → ClamAV scan → sandboxed parsing → OCR of images (printed and handwritten) → near-duplicate check → 400-token chunks → embeddings → ChromaDB + PostgreSQL |
 | **Search** | Semantic, keyword (BM25) and hybrid search with filters, relevance threshold, optional re-ranking, search-as-you-type |
-| **Chat** | Streamed answers with `[n]` citations, highlighted evidence, follow-ups with conversation memory, `@file` targeting, document comparisons |
+| **Chat** | Streamed answers with `[n]` citations, highlighted evidence, follow-ups with conversation memory, `@file` targeting, document comparisons; a chat can be scoped to one collection or chosen files and stays locked to its collection |
 | **Voice** | Dictate a question, talk to the assistant in a Live voice conversation (spoken answers, interruptions), or Listen to any answer |
+| **LMS extension** | AetherLink Assistant for Chrome, Edge and Firefox: sync Moodle course files into your collections, ask about them with chat history, Dictate and Live voice; uses the login of the open web app |
 | **Admin** | User health, quarantine, data wipe, roles, storage limits, showcase documents for guests, security audit log, ChromaDB console, System Settings (search mode and thresholds) |
 | **Security** | RLS on 12 tables, per-user vector collections, parser sandbox, prompt-injection cleaning, rate limits, encrypted audit IPs, HTTPS only |
 
@@ -168,6 +169,7 @@ migration chain: **[docs/ERD.md](docs/ERD.md)**.
 RAG-Model/
 ├── docker-compose.yml          # the whole stack
 ├── .env.example                # every setting, documented in docs/CONFIGURATION.md
+├── aetherlink-assistant-extension/   # browser extension: Moodle sync, Ask AI, voice (PR #148)
 ├── backend/
 │   ├── Dockerfile
 │   ├── requirements.txt

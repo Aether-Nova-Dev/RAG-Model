@@ -1,6 +1,6 @@
 # Configuration
 
-Every setting the system reads, with its default on `develop` (`2bcd227`, 27 Dec 2026). Settings live in
+Every setting the system reads, with its default on `develop` (`098201c`, 29 Dec 2026, after PR #150). Settings live in
 `backend/app/core/config.py` and are read from the environment / `.env` (template: `.env.example`).
 In Docker, values under `environment:` in `docker-compose.yml` take precedence over `.env`.
 
@@ -95,7 +95,7 @@ Never commit `.env`. Outside `ENV=development`, the backend refuses to start wit
 | `ROUTER_TIMEOUT_MS` / `ROUTER_NUM_PREDICT` / `ROUTER_KEEP_ALIVE` | `10000` / `128` / `30m` | |
 | `ROUTER_HISTORY_TURNS` / `ROUTER_ANSWER_CHARS` | `4` / `300` | History the router sees |
 | `ROUTER_MIN_CONFIDENCE` | `0.65` | Below it the assistant asks to clarify |
-| `ROUTER_DOC_LIST_LIMIT` | `15` | Document names given to the router |
+| `ROUTER_DOC_LIST_LIMIT` | `15` | Document names given to the router, and file names listed in the chat's `<active_scope>` block (PR #150) |
 | `REWRITE_ENABLED` and `REWRITE_*` | `True`, 3 turns, 500 ms, 400 / 300 chars, 32 tokens, `30m` | Follow-up rewriting when the router is off |
 | `CONVERSATION_HISTORY_TURNS` / `CONVERSATION_HISTORY_MAX_TOKENS` | `6` / `1500` | History sent with a question |
 | `CONVERSATION_RECENT_TURNS` / `CONVERSATION_MAX_RELEVANT_TURNS` | `6` / `6` | Context prioritisation |
