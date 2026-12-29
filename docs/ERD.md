@@ -4,7 +4,7 @@ Aether Link stores relational data in **PostgreSQL 17**: 13 application tables p
 
 | Checked against | Value |
 |---|---|
-| Branch | `develop` (commit `2bcd227`, 27 Dec 2026; no schema change since 22 Dec) |
+| Branch | `develop` (commit `83a0eba`, 29 Dec 2026; no schema change since 22 Dec) |
 | Migration head | `a6c2e9f4b8d1` (per-user storage limit, FR-085 / AL-351) |
 | Sources | SQLAlchemy models in `backend/app/models/`, the migrations in `backend/alembic/versions/`, and the live database's columns, foreign keys, RLS flags and policies (read 27 Dec 2026) |
 | Last updated | 27 Dec 2026 |
