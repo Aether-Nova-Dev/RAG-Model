@@ -40,3 +40,6 @@ Thumbs.db
 
 postman/
 .postman/
+
+# Presentation deck: kept locally, never pushed (docs/presentation/README.md)
+docs/presentation/*.pptx
