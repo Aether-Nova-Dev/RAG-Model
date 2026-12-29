@@ -2,7 +2,7 @@
 
 Ask a question about your documents and get an answer grounded in them, with numbered citations.
 Schemas: `backend/app/schemas/chat.py`. Code: `backend/app/api/v1/chat.py`, `backend/app/services/qa.py`.
-Updated 27 Dec 2026 (`develop` `2bcd227`). How the answer is built: [AI_PIPELINE.md](AI_PIPELINE.md).
+Updated 29 Dec 2026 (`develop` `83a0eba`). How the answer is built: [AI_PIPELINE.md](AI_PIPELINE.md).
 
 ## `POST /api/v1/chat/ask`
 
@@ -151,7 +151,7 @@ public documents only. ChromaDB is searched only inside the allowed document ids
 `GET /api/v1/documents/{id}/download` is **owner only**, for admins too (an admin can still export a
 *public* original from the ChromaDB console, never another user's private one). Other users can ask about a public document, see
 the cited passages and view the document from a citation (`GET /documents/{id}/content`): they get
-only the **safe preview copy** built in the sandbox (PDF, PNG, JPG or TXT; a DOCX arrives as its PDF
+only the **safe preview copy** built in the sandbox (PDF, PNG, JPG or TXT; a DOCX or PPTX arrives as its PDF
 preview), never the original, and each view is audit-logged as `public_document_viewed`. A public
 document without a preview yet (older uploads; re-index builds one) returns `404`. Downloading the
 original returns `404` (the same as a missing document) and is written to the audit log as
