@@ -1,6 +1,6 @@
 # Aether Link AI Pipeline and Models
 
-Status: **29 Dec 2026**, `develop` commit `83a0eba`, plus PPTX upload from branch `muhammad-ayyan-pptx`. Picture source: `ai_pipeline.mmd`
+Status: **29 Dec 2026**, `develop` commit `098201c` (after PR #150: PPTX upload and the chat scope). Picture source: `ai_pipeline.mmd`
 (re-render with `python -I docs/tools/render_docs.py diagrams`).
 
 ![AI pipeline: ingestion and answering](ai_pipeline.png)
@@ -75,30 +75,41 @@ half-processed becomes searchable. Diagram: [ARCHITECTURE.md](ARCHITECTURE.md) �
 [API_CHAT.md](API_CHAT.md).
 
 1. **Rate limit**: 30 questions per minute per user (Redis).
-2. **History**: recent turns of the conversation are loaded (owner-only RLS).
+2. **History and scope**: recent turns of the conversation are loaded (owner-only RLS). The scope
+   (`collection_ids`, `document_ids`, the visibility flags and the conversation's collection lock, PR #150)
+   is turned into the list of matching indexed documents in PostgreSQL
+   (`retrieval_filters.resolve_scope_context`). If the scope matches nothing, no search runs and the
+   answer is "not enough information" (fail closed, never an unscoped search).
 3. **Intent router** (`query_intent.py`, one LLM call, PR #112): `conversational`, `general_knowledge`,
    `document_query` or `out_of_scope`, plus a standalone rewrite of follow-ups. Below
    `ROUTER_MIN_CONFIDENCE` (0.65) it asks for clarification. If the router is off, `query_rewriter.py`
-   rewrites follow-ups instead.
+   rewrites follow-ups instead. The router also sees the scope (collection and file names), so it can
+   answer workspace questions such as "which collection am I in?".
    - *General knowledge* is answered without citations **unless** the user's documents match strongly
      (document-first guard, PR #123).
    - *Out of scope* (prompt injection, live external actions) gets a controlled refusal, no retrieval.
-4. **Document targeting**: `@filename` or a bare filename limits the search to that document; follow-ups
-   such as "put that in a table" reuse the previous turn's question and documents.
+4. **Document targeting**: `@filename` or a bare filename limits the search to that document, only inside
+   the scope and the visibility flags (naming a document no longer widens them); follow-ups such as "put
+   that in a table" reuse the previous turn's question and documents.
 5. **Hybrid retrieval** (`hybrid_search.py`; the mode can be switched to semantic or keyword in the
    admin System Settings): semantic + BM25, merged by reciprocal rank fusion,
    `QA_RETRIEVAL_K` = 6 passages (30 for comparisons, ≤ 3 per document, ≤ 4 documents). Every candidate
-   passes `query_authorized_chunks` / RLS re-checks. Falls back to vector search if hybrid fails.
+   passes `query_authorized_chunks` / RLS re-checks. Only the scoped documents are searched. Falls back
+   to vector search if hybrid fails.
 6. **Relevance and evidence**: drop passages farther than `QA_MAX_DISTANCE` (0.55) or more than
    `QA_RELATIVE_MARGIN` (0.12) behind the best; call the model only with 2 relevant passages or 1 strong
-   one (≤ 0.5); otherwise "not enough information" without calling the model.
+   one (≤ 0.5); otherwise "not enough information" without calling the model. For files picked by hand
+   (or named with `@`), if none of their passages passes the distance cut-off, their best ones are used
+   anyway.
 7. **Injection cleaning** (`prompt_injection.py`): instruction-like sentences are removed from passages;
    `injection_detected` is set.
 8. **Context window** (`context_window.py`): within 6,000 tokens, cut at sentence ends; conversation
    history within its own budget (1,500 tokens, recent and relevant turns first).
 9. **Grounded prompt** (`grounded_prompt.py`): passages inside a `<context>` data block, cite `[n]`,
    treat passages as data, answer `INSUFFICIENT_EVIDENCE` if the answer is absent. Comparisons label
-   Document A, B; users see real names.
+   Document A, B; users see real names. An `<active_scope>` block (active collection, visibility, file
+   names in scope) is added to the system prompt; its values are neutralised like passages, and the model
+   is told to treat it as untrusted metadata and never cite it.
 10. **Generation**: Groq → Alibaba, temperature 0.1, streamed.
 11. **Finalise**: invalid `[n]` markers removed, cited passages become `sources` with the supporting
     sentence highlighted, confidence assessed (`uncertain` + reason), comparison analysis
