@@ -80,6 +80,23 @@ if (!isFirefoxLike && !isSafariLike) {
   // inside onClicked would swallow the first toolbar click.
   chrome.sidePanel?.setPanelBehavior({openPanelOnActionClick: true})
 
+  // The panel belongs to the LMS only: switched off for the window, switched on per LMS tab,
+  // so it closes when you move to any other tab and never opens over other websites.
+  const LMS_TAB = /^https:\/\/lms3\.final\.edu\.tr\//
+  const updatePanelForTab = (tabId: number, url?: string) => {
+    chrome.sidePanel
+      ?.setOptions({tabId, path: 'sidebar/index.html', enabled: LMS_TAB.test(url || '')})
+      .catch(() => {})
+  }
+  chrome.sidePanel?.setOptions({enabled: false}).catch(() => {})
+  chrome.tabs.query({}).then((tabs) => tabs.forEach((tab) => tab.id !== undefined && updatePanelForTab(tab.id, tab.url)))
+  chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+    if (info.url || info.status === 'loading') updatePanelForTab(tabId, tab.url)
+  })
+  chrome.tabs.onActivated.addListener(({tabId}) => {
+    chrome.tabs.get(tabId).then((tab) => updatePanelForTab(tabId, tab.url)).catch(() => {})
+  })
+
   // The side panel API only exists in Chromium. Firefox opens the sidebar in
   // the listener above, so this listener is compiled out of gecko builds.
   chrome.runtime.onMessage.addListener((message, sender) => {
