@@ -35,14 +35,15 @@ logger = logging.getLogger(__name__)
 # Images (FR-084 / AL-344) have no text layer: their text comes from OCR in layout mode.
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg"}
 IMAGE_MIME_TYPES = {"image/png", "image/jpeg"}
-SUPPORTED_EXTENSIONS = {".txt", ".pdf", ".docx", *IMAGE_EXTENSIONS}
+SUPPORTED_EXTENSIONS = {".txt", ".pdf", ".docx", ".pptx", *IMAGE_EXTENSIONS}
 SUPPORTED_MIME_TYPES = {
     "text/plain",
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     *IMAGE_MIME_TYPES,
 }
-UNSUPPORTED_MESSAGE = "Only PDF, DOCX, TXT, PNG and JPG files can be indexed"
+UNSUPPORTED_MESSAGE = "Only PDF, DOCX, PPTX, TXT, PNG and JPG files can be indexed"
 
 
 def is_image_document(suffix: str, mime_type: str) -> bool:
@@ -569,6 +570,12 @@ def extract_text_in_process(path: Path, mime_type: str, filename: str) -> str:
         or suffix == ".docx"
     ):
         return _extract_docx(path)
+
+    if (
+        mime_type == "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        or suffix == ".pptx"
+    ):
+        return _load_runner_module().extract_pptx(path)
 
     raise UnsupportedDocumentError(
         UNSUPPORTED_MESSAGE
