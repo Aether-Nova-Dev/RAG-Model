@@ -107,13 +107,15 @@ Then:
 | [src/content/scripts.ts](src/content/scripts.ts) | Runs on the LMS: the movable AetherLink button |
 | [src/content/rag-sync.ts](src/content/rag-sync.ts) | Runs on the web app: hands the AetherLink login to the extension |
 
-Leftovers that the build does not use:
-- The extension started from an Extension.js "chat" template. [src/lib/client.ts](src/lib/client.ts),
+Files from the first version and the starter template, kept for reference (the panel does not load them):
+- **First version** ("AetherLink LMS Assistant" 0.2.0, a toolbar popup): the root `manifest.json`,
+  `popup.html`, `popup.js` and `content_rag.js`. Its Moodle sync, token refresh and session sync were
+  carried over into `src/lib/rag-api.ts` and `src/content/rag-sync.ts`. Extension.js builds from
+  `src/manifest.json`, so these files are not part of the build.
+- **Starter template** (Extension.js "chat" template): [src/lib/client.ts](src/lib/client.ts),
   [src/components/ApiKeyForm.tsx](src/components/ApiKeyForm.tsx),
-  [src/components/PageToggle.tsx](src/components/PageToggle.tsx) and
-  [src/lib/page-context.ts](src/lib/page-context.ts) come from it. No page imports them.
-- `STORE.md` is still the template's store-listing starter.
-- The root `manifest.json`, `popup.html`, `popup.js` and `content_rag.js` are the first prototype
-  ("AetherLink LMS Assistant" 0.2.0). Extension.js builds from `src/manifest.json` only.
+  [src/components/PageToggle.tsx](src/components/PageToggle.tsx),
+  [src/lib/page-context.ts](src/lib/page-context.ts), the `src/components/ui/` components and
+  `STORE.md` (the store-listing starter).
 
 Working notes for coding agents are in [AGENTS.md](AGENTS.md).
