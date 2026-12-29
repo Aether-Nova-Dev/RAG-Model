@@ -289,7 +289,7 @@ async def test_spoofed_images_are_rejected(async_client, test_user, image_pipeli
 async def test_unsupported_image_types_are_still_rejected(async_client, test_user, image_pipeline):
     res = await upload(async_client, test_user, "anim.gif", b"GIF89a....", "image/gif")
     assert res.status_code == 400
-    assert res.json()["detail"] == "Invalid file type. Only PDF, DOCX, TXT, PNG and JPG files are allowed."
+    assert res.json()["detail"] == "Invalid file type. Only PDF, DOCX, PPTX, TXT, PNG and JPG files are allowed."
 
 
 # --- Isolation ----------------------------------------------------------------------------

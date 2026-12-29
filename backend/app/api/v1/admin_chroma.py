@@ -6,7 +6,9 @@ Sync ChromaDB HttpClient calls run via `asyncio.to_thread`.
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response
@@ -32,8 +34,39 @@ from backend.app.services import audit_log, chroma_admin
 from backend.app.services.chroma_admin import (
     ChromaCollectionNotFoundError,
     ChromaDocumentNotFoundError,
+    ChromaOriginalForbiddenError,
+    ChromaOriginalNotFoundError,
     parse_date_bound,
 )
+
+logger = logging.getLogger(__name__)
+
+# Responses never carry raw exception text (it can name hosts, ports, paths or library internals).
+# The real error is logged; the admin sees one of these fixed messages.
+CHROMA_UNAVAILABLE = "ChromaDB is unavailable. Check the chromadb container and try again."
+CHROMA_UNEXPECTED = "The ChromaDB console hit an unexpected error. Details are in the backend logs."
+
+
+def _chroma_reachable() -> bool:
+    try:
+        chroma_admin.get_chroma_client().heartbeat()
+    except Exception:
+        return False
+    return True
+
+
+async def _chroma_failure(exc: Exception, action: str) -> HTTPException:
+    """Turn an unexpected exception into a safe HTTP error, logging the real one.
+
+    503 when ChromaDB itself does not answer a heartbeat; otherwise the fault is ours (500), so a
+    bug is not reported as "ChromaDB unavailable".
+    """
+    if await asyncio.to_thread(_chroma_reachable):
+        logger.error("ChromaDB admin: %s failed with an unexpected error", action, exc_info=exc)
+        return HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=CHROMA_UNEXPECTED)
+    logger.warning("ChromaDB admin: %s failed, ChromaDB is unreachable", action, exc_info=exc)
+    return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=CHROMA_UNAVAILABLE)
+
 
 router = APIRouter(
     prefix="/admin/chromadb",
@@ -64,6 +97,8 @@ async def _load_user_and_doc_lookups(
                 Document.id,
                 Document.user_id,
                 Document.filename,
+                Document.file_path,
+                Document.visibility,
                 Document.mime_type,
                 Document.file_size,
                 Document.status,
@@ -75,6 +110,8 @@ async def _load_user_and_doc_lookups(
         row.id.hex: {
             "user_id": str(row.user_id),
             "filename": row.filename,
+            "file_path": row.file_path,
+            "visibility": row.visibility,
             "mime_type": row.mime_type,
             "file_size": row.file_size,
             "status": row.status,
@@ -83,6 +120,19 @@ async def _load_user_and_doc_lookups(
         for row in doc_rows
     }
     return users, docs
+
+
+def _content_disposition(filename: str) -> str:
+    """Build a safe attachment Content-Disposition header with RFC 5987 UTF-8 fallback."""
+    clean = filename.replace("\r", "").replace("\n", "")
+    try:
+        clean.encode("latin-1")
+    except UnicodeEncodeError:
+        ascii_fallback = clean.encode("ascii", "ignore").decode("ascii").strip() or "download"
+        ascii_escaped = ascii_fallback.replace("\\", "\\\\").replace('"', '\\"')
+        return f'attachment; filename="{ascii_escaped}"; filename*=UTF-8\'\'{quote(clean)}'
+    escaped = clean.replace("\\", "\\\\").replace('"', '\\"')
+    return f'attachment; filename="{escaped}"'
 
 
 @router.get("/status", response_model=ChromaStatusResponse)
@@ -109,10 +159,7 @@ async def list_collections(
     try:
         return await asyncio.to_thread(chroma_admin.list_chroma_collections, kind, q, users)
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
-        ) from exc
+        raise await _chroma_failure(exc, "list collections") from exc
 
 
 @router.get("/collections/{collection_name}", response_model=ChromaCollectionDetailResponse)
@@ -137,10 +184,7 @@ async def get_collection_detail(
             detail=str(exc),
         ) from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
-        ) from exc
+        raise await _chroma_failure(exc, "get collection detail") from exc
 
 
 @router.delete("/collections/{collection_name}", response_model=ChromaActionResponse)
@@ -169,10 +213,7 @@ async def delete_collection(
             detail=str(exc),
         ) from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
-        ) from exc
+        raise await _chroma_failure(exc, "delete collection") from exc
 
     await audit_log.record_security_event(
         event_type="chromadb_collection_deleted",
@@ -186,7 +227,7 @@ async def delete_collection(
 
 @router.get("/documents", response_model=ChromaDocumentsResponse)
 async def list_documents(
-    _admin: AdminUser,
+    admin: AdminUser,
     db: DbSession,
     kind: ChromaCollectionKind | None = None,
     q: Annotated[str | None, Query(max_length=128)] = None,
@@ -208,12 +249,10 @@ async def list_documents(
             after=parse_date_bound(after, end_of_day=True),
             user_lookup=users,
             doc_lookup=docs,
+            requesting_user_id=str(admin.id),
         )
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
-        ) from exc
+        raise await _chroma_failure(exc, "list documents") from exc
     return ChromaDocumentsResponse(
         items=items,
         total=len(items),
@@ -229,7 +268,7 @@ async def list_documents(
 async def get_document_detail(
     collection_name: str,
     document_id: str,
-    _admin: AdminUser,
+    admin: AdminUser,
     db: DbSession,
 ) -> ChromaDocumentDetailResponse:
     """Return every ordered chunk (full unredacted text + metadata) for a document."""
@@ -241,6 +280,7 @@ async def get_document_detail(
             document_id,
             user_lookup=users,
             doc_lookup=docs,
+            requesting_user_id=str(admin.id),
         )
     except (ChromaCollectionNotFoundError, ChromaDocumentNotFoundError) as exc:
         raise HTTPException(
@@ -248,10 +288,7 @@ async def get_document_detail(
             detail=str(exc),
         ) from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
-        ) from exc
+        raise await _chroma_failure(exc, "get document detail") from exc
 
 
 @router.post("/documents/bulk-delete", response_model=ChromaActionResponse)
@@ -264,10 +301,7 @@ async def bulk_delete_documents(
     try:
         res = await asyncio.to_thread(chroma_admin.delete_chroma_documents, payload.targets)
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
-        ) from exc
+        raise await _chroma_failure(exc, "bulk delete documents") from exc
 
     await audit_log.record_security_event(
         event_type="chromadb_documents_deleted",
@@ -285,29 +319,61 @@ async def bulk_delete_documents(
 @router.post("/documents/bulk-download")
 async def bulk_download_documents(
     payload: ChromaBulkDownloadRequest,
-    _admin: AdminUser,
+    admin: AdminUser,
     db: DbSession,
+    request: Request,
 ) -> Response:
-    """Export one or more documents (metadata + all chunks) as a downloadable file."""
+    """Export one or more documents (metadata + all chunks) or download original source files."""
     users, docs = await _load_user_and_doc_lookups(db)
     try:
-        body, media_type, filename = await asyncio.to_thread(
+        result = await asyncio.to_thread(
             chroma_admin.export_chroma_documents,
             payload.targets,
             fmt=payload.format,
             user_lookup=users,
             doc_lookup=docs,
+            requesting_user_id=str(admin.id),
         )
-    except Exception as exc:
+    except ChromaOriginalForbiddenError as exc:
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"ChromaDB unavailable: {exc}",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
         ) from exc
+    except ChromaOriginalNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(exc),
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        raise await _chroma_failure(exc, "bulk download documents") from exc
+
+    await audit_log.record_security_event(
+        event_type="chromadb_documents_downloaded",
+        user_id=admin.id,
+        filename=result.filename,
+        reason=(
+            f"Admin downloaded {result.document_count} document(s) "
+            f"({result.chunk_count} chunk(s), {result.skipped_count} skipped) "
+            f"in {result.fmt} format"
+        ),
+        ip_address=request.client.host if request.client else None,
+    )
 
     return Response(
-        content=body,
-        media_type=media_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        content=result.content,
+        media_type=result.media_type,
+        headers={
+            "Content-Disposition": _content_disposition(result.filename),
+            "X-Export-Format": result.fmt,
+            "X-Export-Document-Count": str(result.document_count),
+            "X-Export-Chunk-Count": str(result.chunk_count),
+            "X-Export-Skipped-Count": str(result.skipped_count),
+        },
     )
 
 

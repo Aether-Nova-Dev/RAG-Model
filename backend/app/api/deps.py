@@ -11,7 +11,11 @@ from backend.app.core.security import TokenValidationError, decode_access_token
 from backend.app.db.rls import configure_rls_context
 from backend.app.db.session import get_db
 from backend.app.models.user import User
-from backend.app.services.auth_state import AuthStateUnavailableError, is_token_blacklisted
+from backend.app.services.auth_state import (
+    AuthStateUnavailableError,
+    is_session_revoked,
+    is_token_blacklisted,
+)
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 
@@ -42,10 +46,13 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
-    # FR-003: a token revoked by logout is dead even before it expires. If the
-    # blacklist cannot be checked, fail closed.
+    # FR-003: a token revoked by logout is dead even before it expires. FR-118: so is every
+    # token issued before the user signed out of all devices. If either cannot be checked,
+    # fail closed.
     try:
-        revoked = await is_token_blacklisted(credentials.credentials)
+        revoked = await is_token_blacklisted(credentials.credentials) or await is_session_revoked(
+            token_payload["user_id"], token_payload["iat"]
+        )
     except AuthStateUnavailableError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

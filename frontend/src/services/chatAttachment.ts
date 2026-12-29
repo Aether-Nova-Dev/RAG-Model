@@ -11,7 +11,7 @@ function extension(name: string): string {
 export async function prepareChatAttachment(file: File): Promise<File> {
   const suffix = extension(file.name);
   if (![...ALLOWED_EXTENSIONS, ...IMAGE_EXTENSIONS].includes(suffix)) {
-    throw new Error('Choose a PDF, DOCX, TXT, PNG, JPEG or WebP file.');
+    throw new Error('Choose a PDF, DOCX, PPTX, TXT, PNG, JPEG or WebP file.');
   }
   if (!file.size) throw new Error('The file is empty.');
   if (file.size > MAX_UPLOAD_BYTES) throw new Error('The file exceeds the 25 MB limit.');

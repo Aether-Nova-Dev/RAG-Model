@@ -1,4 +1,4 @@
-"""Authenticated Speech-to-Text endpoint backed by the internal rag_whisper service.
+"""Authenticated speech endpoints backed by the internal whisper-voice service (rag_whisper_voice).
 
 POST /api/v1/speech/transcribe -> TranscriptionResponse
 POST /api/v1/speech/synthesize -> audio/wav (live voice replies)

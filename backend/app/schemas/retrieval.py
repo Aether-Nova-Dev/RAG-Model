@@ -19,7 +19,7 @@ class RetrievalFilters(BaseModel):
     collection_id: Optional[uuid.UUID] = None
     uploaded_from: Optional[date] = None  # inclusive, UTC
     uploaded_to: Optional[date] = None  # inclusive, UTC
-    file_types: Optional[list[Literal["pdf", "docx", "txt"]]] = Field(default=None, min_length=1, max_length=3)
+    file_types: Optional[list[Literal["pdf", "docx", "pptx", "txt"]]] = Field(default=None, min_length=1, max_length=4)
 
     @model_validator(mode="after")
     def _dates_in_order(self) -> "RetrievalFilters":
@@ -58,7 +58,12 @@ class RetrievalQuery(BaseModel):
     def _resolve_top_k(self) -> "RetrievalQuery":
         if self.top_k is not None and self.n_results is not None and self.top_k != self.n_results:
             raise ValueError("Give either top_k or n_results, not two different values.")
-        requested = self.top_k or self.n_results or settings.RETRIEVAL_DEFAULT_TOP_K
+        if self.top_k is None and self.n_results is None:
+            from backend.app.services.system_settings import get_search_settings
+
+            requested = get_search_settings().default_top_k
+        else:
+            requested = self.top_k or self.n_results
         limit = min(settings.RETRIEVAL_MAX_TOP_K, _TOP_K_CEILING)
         if requested > limit:
             raise ValueError(f"top_k must be at most {limit}.")

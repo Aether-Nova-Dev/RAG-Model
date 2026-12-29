@@ -20,7 +20,7 @@ import re
 import time
 import uuid
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, AsyncIterator, Optional, Sequence
+from typing import TYPE_CHECKING, AsyncIterator, Collection, Optional, Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +30,7 @@ from backend.app.services import (
     answer_confidence,
     grounded_prompt,
     hybrid_search,
+    keyword_search,
     llm,
     multi_doc,
     prompt_injection,
@@ -38,10 +39,12 @@ from backend.app.services import (
 )
 from backend.app.services.context_window import Passage, select_passages
 from backend.app.services.embedding import embed_query
+from backend.app.services.system_settings import get_search_settings
 from backend.app.services.vector_store import RetrievedChunk, query_authorized_chunks, query_showcase_chunks
 
 if TYPE_CHECKING:
     from backend.app.services.query_rewriter import Turn
+    from backend.app.services.retrieval_filters import ScopeContext
 
 logger = logging.getLogger(__name__)
 
@@ -89,42 +92,80 @@ async def retrieve(
     include_public: bool = True,
     include_private: bool = True,
     n_results: int | None = None,
-    document_ids: Optional[Sequence[str]] = None,
+    document_ids: Optional[Collection[str]] = None,
     fallback_ordered: bool = False,
+    relax_distance: bool = False,
 ) -> list[Passage]:
+    if document_ids is not None and len(document_ids) == 0:
+        return []
     top_k = n_results or settings.QA_RETRIEVAL_K
-    vector = await embed_query(question)
-    try:
-        hybrid_hits = await hybrid_search.hybrid_search(
+    active = get_search_settings()
+    if active.is_default:
+        sim_threshold = max(0.0, 1.0 - settings.QA_MAX_DISTANCE)
+        kw_threshold = settings.QA_HYBRID_MIN_KEYWORD_RELEVANCE
+        max_distance = settings.QA_MAX_DISTANCE
+    else:
+        sim_threshold = active.min_similarity
+        kw_threshold = active.min_keyword_relevance
+        max_distance = max(0.0, 1.0 - active.min_similarity)
+
+    if active.search_mode == "keyword":
+        _, kw_hits = await keyword_search.keyword_search(
             db=db,
             user_id=user_id,
             query=question,
-            query_embedding=vector,
             top_k=top_k,
             include_public=include_public,
             include_private=include_private,
             document_ids=document_ids,
-            thresholds=hybrid_search.Thresholds(
-                similarity=max(0.0, 1.0 - settings.QA_MAX_DISTANCE),
-                keyword=settings.QA_HYBRID_MIN_KEYWORD_RELEVANCE,
-            ),
         )
-        if hybrid_hits:
-            return [
-                _to_passage(
-                    RetrievedChunk(
-                        chroma_id=h.chunk.chroma_id,
-                        document=h.chunk.document,
-                        metadata=h.chunk.metadata,
-                        distance=max(0.0, 1.0 - h.relevance),
-                        visibility=h.chunk.visibility,
-                    )
+        return [
+            _to_passage(
+                RetrievedChunk(
+                    chroma_id=h.chunk.chroma_id,
+                    document=h.chunk.document,
+                    metadata=h.chunk.metadata,
+                    distance=max(0.0, 1.0 - h.relevance),
+                    visibility=h.chunk.visibility,
                 )
-                for h in hybrid_hits
-                if (h.chunk.document or "").strip()
-            ]
-    except Exception as exc:
-        logger.warning("Hybrid search failed in qa.retrieve; falling back to vector search: %s", exc)
+            )
+            for h in kw_hits
+            if h.relevance >= kw_threshold and (h.chunk.document or "").strip()
+        ]
+
+    vector = await embed_query(question)
+    if active.search_mode == "hybrid":
+        try:
+            hybrid_hits = await hybrid_search.hybrid_search(
+                db=db,
+                user_id=user_id,
+                query=question,
+                query_embedding=vector,
+                top_k=top_k,
+                include_public=include_public,
+                include_private=include_private,
+                document_ids=document_ids,
+                thresholds=hybrid_search.Thresholds(
+                    similarity=sim_threshold,
+                    keyword=kw_threshold,
+                ),
+            )
+            if hybrid_hits:
+                return [
+                    _to_passage(
+                        RetrievedChunk(
+                            chroma_id=h.chunk.chroma_id,
+                            document=h.chunk.document,
+                            metadata=h.chunk.metadata,
+                            distance=max(0.0, 1.0 - h.relevance),
+                            visibility=h.chunk.visibility,
+                        )
+                    )
+                    for h in hybrid_hits
+                    if (h.chunk.document or "").strip()
+                ]
+        except Exception as exc:
+            logger.warning("Hybrid search failed in qa.retrieve; falling back to vector search: %s", exc)
 
     hits = await query_authorized_chunks(
         db=db,
@@ -135,8 +176,8 @@ async def retrieve(
         include_private=include_private,
         document_ids=document_ids,
     )
-    relevant = _relevant(hits)
-    if not relevant and hits and (_is_broad_summary_query(question) or document_ids or fallback_ordered):
+    relevant = _relevant(hits, max_distance=max_distance)
+    if not relevant and hits and (_is_broad_summary_query(question) or relax_distance or fallback_ordered):
         return _ordered_hits(hits, top_k)
     return relevant
 
@@ -186,8 +227,9 @@ def _ordered_hits(hits: Sequence[RetrievedChunk], limit: int) -> list[Passage]:
     return [_to_passage(h) for h in valid[:limit]]
 
 
-def _relevant(hits: Sequence[RetrievedChunk]) -> list[Passage]:
-    relevant = [h for h in hits if h.distance < settings.QA_MAX_DISTANCE and (h.document or "").strip()]
+def _relevant(hits: Sequence[RetrievedChunk], *, max_distance: float | None = None) -> list[Passage]:
+    cutoff = settings.QA_MAX_DISTANCE if max_distance is None else max_distance
+    relevant = [h for h in hits if h.distance < cutoff and (h.document or "").strip()]
     return [_to_passage(h) for h in relevant]
 
 
@@ -207,6 +249,7 @@ def prepare_conversational(
     needs_clarification: bool = False,
     timings_ms: Optional[dict[str, float]] = None,
     inventory: Optional[query_intent.DocumentInventory] = None,
+    scope_context: Optional[ScopeContext] = None,
 ) -> PreparedQuestion:
     """Ordinary conversation, system-capability questions, or safe clarification (no retrieval)."""
     return PreparedQuestion(
@@ -221,6 +264,7 @@ def prepare_conversational(
             guest_mode=guest_mode,
             needs_clarification=needs_clarification,
             inventory=inventory,
+            scope_context=scope_context,
         ),
         intent=query_intent.QueryIntent.CONVERSATIONAL,
         needs_clarification=needs_clarification,
@@ -323,6 +367,9 @@ async def prepare(
     *,
     decision: Optional[query_intent.IntentDecision] = None,
     history: Sequence[Turn] = (),
+    scoped_document_ids: Optional[frozenset[str]] = None,
+    explicit_document_scope: bool = False,
+    scope_context: Optional[ScopeContext] = None,
 ) -> PreparedQuestion:
     if decision is None:
         decision = await query_intent.route_query(
@@ -332,6 +379,8 @@ async def prepare(
             history=history,
             include_public=include_public,
             include_private=include_private,
+            scoped_document_ids=scoped_document_ids,
+            scope_context=scope_context,
         )
     base_timings = _merge_timings(None, router_ms=decision.took_ms)
 
@@ -343,13 +392,16 @@ async def prepare(
             needs_clarification=decision.needs_clarification,
             timings_ms=base_timings,
             inventory=decision.inventory,
+            scope_context=scope_context,
         )
     if decision.intent == query_intent.QueryIntent.GENERAL_KNOWLEDGE:
         # Document-first RAG guard: the intent router only sees filenames, not document contents.
         # If the user's accessible documents actually contain strong matching evidence (e.g. a
         # literal quote like "Alice was beginning to get very tired"), answer from their documents.
-        if (include_public or include_private) and (
-            decision.inventory is None or decision.inventory.has_documents
+        if (
+            (include_public or include_private)
+            and (scoped_document_ids is None or len(scoped_document_ids) > 0)
+            and (decision.inventory is None or decision.inventory.has_documents)
         ):
             t0 = time.perf_counter()
             doc_hits = await retrieve(
@@ -359,10 +411,16 @@ async def prepare(
                 include_public,
                 include_private,
                 n_results=settings.QA_RETRIEVAL_K,
+                document_ids=scoped_document_ids,
             )
             retrieval_ms = (time.perf_counter() - t0) * 1000
             if doc_hits:
-                candidate = prepare_from_passages(question, doc_hits, conversation_id)
+                candidate = prepare_from_passages(
+                    question,
+                    doc_hits,
+                    conversation_id,
+                    scope_context=scope_context,
+                )
                 if candidate.messages:
                     candidate.timings_ms = _merge_timings(base_timings, retrieval_ms=retrieval_ms)
                     return candidate
@@ -375,11 +433,34 @@ async def prepare(
     if decision.intent == query_intent.QueryIntent.OUT_OF_SCOPE:
         return prepare_out_of_scope(question, conversation_id, timings_ms=base_timings)
 
+    # Fail-closed empty scope: never fall back to unscoped retrieval.
+    if scoped_document_ids is not None and len(scoped_document_ids) == 0:
+        prepared = prepare_from_passages(question, [], conversation_id)
+        prepared.timings_ms = _merge_timings(base_timings, retrieval_ms=0.0)
+        return prepared
+
+    hard_visibility_boundary = scoped_document_ids is not None or include_public or include_private
+    mention_include_public = include_public if hard_visibility_boundary else True
+    mention_include_private = include_private if hard_visibility_boundary else True
+
     mentioned_ids, cleaned_question, has_priv, has_pub = await query_intent.resolve_mentioned_documents(
-        db, user_id, question
+        db,
+        user_id,
+        question,
+        include_public=mention_include_public,
+        include_private=mention_include_private,
+        scoped_document_ids=scoped_document_ids,
     )
-    eff_include_private = include_private or has_priv
-    eff_include_public = include_public or has_pub
+    if scoped_document_ids is not None:
+        mentioned_ids = [doc_id for doc_id in mentioned_ids if doc_id in scoped_document_ids]
+
+    if hard_visibility_boundary:
+        eff_include_private = include_private
+        eff_include_public = include_public
+    else:
+        eff_include_private = include_private or has_priv
+        eff_include_public = include_public or has_pub
+
     target_ids = list(mentioned_ids)
     search_query = decision.retrieval_query(cleaned_question if mentioned_ids else question)
 
@@ -391,20 +472,29 @@ async def prepare(
     prev_q = _last_user_question(history) if is_followup else None
     if prev_q:
         prev_ids, prev_cleaned, prev_priv, prev_pub = await query_intent.resolve_mentioned_documents(
-            db, user_id, prev_q
+            db,
+            user_id,
+            prev_q,
+            include_public=mention_include_public,
+            include_private=mention_include_private,
+            scoped_document_ids=scoped_document_ids,
         )
+        if scoped_document_ids is not None:
+            prev_ids = [doc_id for doc_id in prev_ids if doc_id in scoped_document_ids]
         target_ids = prev_ids
-        eff_include_private = eff_include_private or prev_priv
-        eff_include_public = eff_include_public or prev_pub
+        if not hard_visibility_boundary:
+            eff_include_private = eff_include_private or prev_priv
+            eff_include_public = eff_include_public or prev_pub
         if not decision.standalone_query:
             search_query = f"{prev_cleaned}\n{question}"
 
     is_comp = multi_doc.is_comparison(search_query)
     fetch = settings.QA_MULTIDOC_FETCH if is_comp else settings.QA_RETRIEVAL_K
+    relax = bool(target_ids) or explicit_document_scope
     t0 = time.perf_counter()
     if is_comp and len(target_ids) == 1:
         # User asked to compare one named document against "other documents":
-        # fetch passages from the named document AND from all accessible documents.
+        # fetch passages from the named document AND from all in-scope documents.
         named_hits = await retrieve(
             db,
             user_id,
@@ -413,6 +503,7 @@ async def prepare(
             eff_include_private,
             n_results=max(2, fetch // 2),
             document_ids=target_ids,
+            relax_distance=True,
         )
         all_hits = await retrieve(
             db,
@@ -421,8 +512,9 @@ async def prepare(
             eff_include_public,
             eff_include_private,
             n_results=fetch,
-            document_ids=None,
+            document_ids=scoped_document_ids,
             fallback_ordered=True,
+            relax_distance=explicit_document_scope,
         )
         seen_ids = {p.chunk_id for p in named_hits}
         found = list(named_hits) + [p for p in all_hits if p.chunk_id not in seen_ids]
@@ -434,8 +526,9 @@ async def prepare(
             eff_include_public,
             eff_include_private,
             n_results=fetch,
-            document_ids=target_ids or None,
+            document_ids=target_ids if target_ids else scoped_document_ids,
             fallback_ordered=is_comp,
+            relax_distance=relax,
         )
     retrieval_ms = (time.perf_counter() - t0) * 1000
     prompt_question = search_query
@@ -445,8 +538,9 @@ async def prepare(
         prompt_question,
         found,
         conversation_id,
-        explicit_document=bool(target_ids) or is_comp,
+        explicit_document=bool(target_ids) or explicit_document_scope or is_comp,
         history=history if is_followup else (),
+        scope_context=scope_context,
     )
     prepared.timings_ms = _merge_timings(base_timings, retrieval_ms=retrieval_ms)
     return prepared
@@ -459,6 +553,7 @@ def prepare_from_passages(
     *,
     explicit_document: bool = False,
     history: Sequence[Turn] = (),
+    scope_context: Optional[ScopeContext] = None,
 ) -> PreparedQuestion:
     """Everything after retrieval (shared by the API and the evaluation harness, FR-052-FR-056)."""
     comparison = multi_doc.is_comparison(question)
@@ -475,7 +570,12 @@ def prepare_from_passages(
     enough = bool(passages) if explicit_document else evidence_is_sufficient(passages)
     messages = (
         grounded_prompt.build_messages(
-            question, passages, settings.LLM_MODEL, comparison=comparison, history=history
+            question,
+            passages,
+            settings.LLM_MODEL,
+            comparison=comparison,
+            history=history,
+            scope_context=scope_context,
         )
         if enough
         else []
@@ -614,9 +714,22 @@ def finalize(prepared: PreparedQuestion, raw_answer: str) -> ChatAnswer:
     n = len(prepared.passages)
     text = grounded_prompt.drop_invalid_markers(text, n).strip()
     markers = grounded_prompt.cited_markers(text, n)
-    # An answer without valid citations is still shown, with every passage it was given.
-    supporting = markers or list(range(1, n + 1))
-    sources = [_source(m, prepared.passages[m - 1]) for m in supporting]
+    if markers:
+        # Renumber cited markers sequentially (1, 2, 3...) in order of first appearance
+        # so inline citations never jump out of order (e.g. [1] -> [3] -> [2]).
+        remap = {old: new for new, old in enumerate(markers, start=1)}
+        if any(old != new for old, new in remap.items()):
+            text = re.sub(
+                r"\[(\d+)\]",
+                lambda m: f"[{remap[int(m.group(1))]}]" if int(m.group(1)) in remap else m.group(0),
+                text,
+            )
+        sources = [_source(remap[m], prepared.passages[m - 1]) for m in markers]
+        supporting = markers
+    else:
+        # An answer without valid citations is still shown, with every passage it was given.
+        supporting = list(range(1, n + 1))
+        sources = [_source(m, prepared.passages[m - 1]) for m in supporting]
     confidence = answer_confidence.assess([prepared.passages[m - 1].distance for m in supporting])
     uncertain, reason = confidence.uncertain, confidence.reason
     if not markers:
@@ -683,7 +796,6 @@ async def complete_answer(prepared: PreparedQuestion, raw_answer: str) -> ChatAn
             injection_detected=True,
             answer_source="refusal",
         )
-    supporting = [s.marker for s in result.sources]
     comparison = None
     final_text = result.answer
     if analysis is not None:
@@ -693,7 +805,6 @@ async def complete_answer(prepared: PreparedQuestion, raw_answer: str) -> ChatAn
         result,
         comparison=comparison,
         answer=final_text,
-        sources=[_source(m, prepared.passages[m - 1]).model_dump() for m in supporting],
     )
 
 

@@ -31,10 +31,10 @@ PDF = b"%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n"
 def _known_limits(monkeypatch):
     """The story's limits for every test, whatever the local .env says."""
     monkeypatch.setattr(settings, "MAX_UPLOAD_BYTES", 25 * 1024 * 1024)
-    monkeypatch.setattr(settings, "UPLOAD_BATCH_MAX_FILES", 10)
+    monkeypatch.setattr(settings, "UPLOAD_BATCH_MAX_FILES", 1000)
     monkeypatch.setattr(settings, "MAX_USER_STORAGE_BYTES", 1024 * 1024 * 1024)
-    monkeypatch.setattr(settings, "UPLOAD_RATE_MAX_FILES", 20)
-    monkeypatch.setattr(settings, "UPLOAD_RATE_FILES_WINDOW_MINUTES", 10)
+    monkeypatch.setattr(settings, "UPLOAD_RATE_MAX_FILES", 60)
+    monkeypatch.setattr(settings, "UPLOAD_RATE_FILES_WINDOW_MINUTES", 1)
     monkeypatch.setattr(settings, "UPLOAD_RATE_MAX_BYTES", 2 * 1024 * 1024 * 1024)
     monkeypatch.setattr(settings, "UPLOAD_RATE_BYTES_WINDOW_MINUTES", 60)
     # A wrongly counted rejection must really quarantine the test user, so tests can see it.
@@ -97,7 +97,18 @@ def _stored_files() -> list[Path]:
 
 
 @pytest.mark.asyncio
-async def test_more_than_ten_files_in_one_batch_are_refused(async_client, test_user):
+async def test_a_thousand_files_fit_in_one_batch(async_client, test_user):
+    """AL-459: there is no limit on how many documents a user keeps; big batches queue."""
+    response = await _check(async_client, test_user, [(f"file-{i}.pdf", 100) for i in range(1000)])
+
+    assert response.status_code == 200
+    assert len(response.json()["files"]) == 1000
+    assert all(item["ok"] for item in response.json()["files"])
+
+
+@pytest.mark.asyncio
+async def test_more_files_than_the_batch_cap_are_refused(async_client, test_user, monkeypatch):
+    monkeypatch.setattr(settings, "UPLOAD_BATCH_MAX_FILES", 10)
     response = await _check(async_client, test_user, [(f"file-{i}.pdf", 100) for i in range(11)])
 
     assert response.status_code == 400
@@ -166,35 +177,30 @@ async def test_empty_precheck_returns_the_limits_and_what_is_left(async_client, 
 
     assert response.status_code == 200
     assert response.json() == {
-        "max_files_per_batch": 10,
+        "max_files_per_batch": 1000,
         "max_file_size": 25 * 1024 * 1024,
         "storage_limit": 1024 * 1024 * 1024,
         "storage_used": 300,
         "storage_left": 1024 * 1024 * 1024 - 300,
-        "uploads_left": 19,
+        "uploads_left": 59,
         "upload_bytes_left": 2 * 1024 * 1024 * 1024 - 300,
         "files": [],
     }
 
 
 @pytest.mark.asyncio
-async def test_precheck_refuses_a_batch_that_does_not_fit_the_rate_limit(
+async def test_precheck_never_refuses_a_batch_for_the_rate_limit(
     async_client, test_user, fake_redis, monkeypatch
 ):
+    """AL-459: the upload list waits on 429 and continues, so the pre-check lets the batch queue."""
     monkeypatch.setattr(settings, "UPLOAD_RATE_MAX_FILES", 3)
     for _ in range(2):
         assert (await _upload(async_client, test_user, _text(200))).status_code == 201
 
-    refused = await _check(async_client, test_user, [("a.txt", 10), ("b.txt", 10)])
-    assert refused.status_code == 429
-    assert 1 <= int(refused.headers["Retry-After"]) <= 600
-    assert refused.json()["detail"].startswith(
-        "Upload limit: 3 files per 10 minutes. You can upload 1 more file now."
-    )
-
-    one = await _check(async_client, test_user, [("a.txt", 10)])
-    assert one.status_code == 200
-    assert one.json()["uploads_left"] == 1
+    batch = await _check(async_client, test_user, [(f"{i}.txt", 10) for i in range(5)])
+    assert batch.status_code == 200
+    assert all(item["ok"] for item in batch.json()["files"])
+    assert batch.json()["uploads_left"] == 1
     # The pre-check reads the counters but never adds to them.
     assert await fake_redis.get(f"upload_rate:files:{test_user.id}") == "2"
 
@@ -270,9 +276,9 @@ async def test_file_rate_limit_returns_429_with_retry_after(async_client, test_u
     for _ in range(3):
         refused = await _upload(async_client, test_user, _text(200))
         assert refused.status_code == 429
-        assert 1 <= int(refused.headers["Retry-After"]) <= 600
+        assert 1 <= int(refused.headers["Retry-After"]) <= 60
         assert refused.json()["detail"].startswith(
-            "Upload limit reached: 2 files per 10 minutes. Try again in "
+            "Upload limit reached: 2 files per minute. Try again in "
         )
 
     # Refused uploads are not counted and not stored.
@@ -302,7 +308,7 @@ async def test_a_rate_counter_left_without_expiry_gets_one_again(async_client, t
 
     assert (await _upload(async_client, test_user, _text(200))).status_code == 201
 
-    assert 0 < await fake_redis.ttl(key) <= 600
+    assert 0 < await fake_redis.ttl(key) <= 60
 
 
 @pytest.mark.asyncio

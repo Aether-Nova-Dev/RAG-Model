@@ -1,6 +1,8 @@
 import * as React from 'react';
 import { ArrowUp, AudioLines, Loader2, Mic, Paperclip, Square, X } from 'lucide-react';
 import { useVoiceRecorder } from '../hooks/useVoiceRecorder';
+import { useTypeAnywhere } from '../hooks/useTypeAnywhere';
+import { useDictationSounds } from '../hooks/useVoiceSounds';
 
 export type PromptComposerStatus = 'ready' | 'submitted' | 'streaming' | 'error';
 export type PromptComposerSubmitOn = 'enter' | 'mod+enter';
@@ -53,6 +55,10 @@ export interface PromptComposerProps {
   /** A live voice session is open: dictation is disabled meanwhile. */
   liveActive?: boolean;
   onLiveStart?: () => void;
+  /** Dictation is about to open the microphone: the page should be silent. */
+  onDictationStart?: () => void;
+  /** Set it on the chat page: the box takes the focus when this changes, and typing anywhere writes in it. */
+  openedKey?: string;
   className?: string;
 }
 
@@ -130,6 +136,8 @@ export function PromptComposer({
   liveEnabled = false,
   liveActive = false,
   onLiveStart,
+  onDictationStart,
+  openedKey,
   className,
 }: PromptComposerProps) {
   const [uncontrolled, setUncontrolled] = React.useState('');
@@ -156,6 +164,7 @@ export function PromptComposer({
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
   const optionRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
   const listboxId = React.useId();
+  useTypeAnywhere(textareaRef, openedKey !== undefined, openedKey ?? '');
 
   const voice = useVoiceRecorder({
     language: voiceLanguage,
@@ -171,6 +180,7 @@ export function PromptComposer({
       });
     },
   });
+  useDictationSounds(voice.status);
 
   React.useEffect(() => {
     if (!voiceEnabled || voice.status !== 'recording') return;
@@ -429,7 +439,7 @@ export function PromptComposer({
 
         <div className="ws-composer__right">
           {countLabel ? (
-            <span dir="ltr" className="text-[11px] tabular-nums text-zinc-400">
+            <span dir="ltr" className="ws-composer__count text-[11px] tabular-nums text-[var(--ws-muted)]">
               {countLabel}
             </span>
           ) : null}
@@ -441,6 +451,7 @@ export function PromptComposer({
                 className="ws-voice-btn ws-voice-btn--recording"
                 aria-label="Stop voice recording"
                 title="Stop recording · Esc to cancel"
+                data-sound="off"
                 onClick={voice.stopRecording}
               >
                 <span className="ws-voice-bars" aria-hidden="true">
@@ -474,8 +485,10 @@ export function PromptComposer({
                 className="ws-icon-btn"
                 aria-label="Record voice message"
                 title="Dictate: speak, then edit and send"
+                data-sound="off"
                 disabled={disabled || liveActive || status === 'submitted' || status === 'streaming'}
                 onClick={() => {
+                  onDictationStart?.();
                   void voice.startRecording();
                 }}
               >
@@ -490,6 +503,7 @@ export function PromptComposer({
               className={cn('ws-live-btn', liveActive && 'ws-live-btn--active')}
               aria-label="Start live voice conversation"
               title="Live: talk with the assistant, it answers out loud"
+              data-sound="off"
               disabled={disabled || liveActive || status === 'submitted' || status === 'streaming'}
               onClick={() => {
                 // only one voice mode at a time: drop any dictation in progress
@@ -518,6 +532,7 @@ export function PromptComposer({
               className="ws-send-btn"
               aria-label="Send message"
               title="Send message"
+              data-sound="off"
               disabled={disabled || status === 'submitted' || (!text.trim() && files.length === 0)}
               onClick={triggerSubmit}
             >

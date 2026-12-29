@@ -1,0 +1,163 @@
+/* The box to type in */
+.al-composer-wrap {
+  display: grid;
+  gap: 8px;
+}
+
+.al-composer__error {
+  flex: 1;
+}
+
+.al-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--input);
+  border-radius: 23px;
+  background: var(--glass-strong);
+  box-shadow: inset 0 1px 0 var(--glass-edge), var(--shadow);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.al-composer:focus-within {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 20%, transparent), var(--shadow);
+}
+
+.al-composer textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 120px;
+  padding: 6px;
+  outline: none;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 13.5px;
+  line-height: 20px;
+  resize: none;
+  scrollbar-width: none;
+}
+
+.al-composer textarea::placeholder {
+  color: var(--muted-foreground);
+}
+
+.al-composer .al-icon-btn {
+  border-radius: 50%;
+}
+
+.al-composer .al-composer__send,
+.al-composer .al-composer__send:hover:not(:disabled) {
+  margin-left: 2px;
+  background: var(--beam);
+  color: #fff;
+}
+
+.al-composer .al-composer__send:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.al-composer.is-recording {
+  border-color: var(--destructive);
+}
+
+.al-composer .al-icon-btn.is-recording {
+  background: #c62828;
+  color: #fff;
+}
+
+.al-composer .al-icon-btn.is-recording svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+/* Live voice */
+.al-live {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.al-live__bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 7px 7px 14px;
+  border: 1px solid color-mix(in srgb, var(--level) 45%, transparent);
+  border-radius: 20px;
+  background: var(--glass-strong);
+  box-shadow: 0 0 22px -8px var(--level), var(--shadow);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.al-live { --level: var(--ring); }
+.al-live[data-state='listening'] { --level: var(--ok); }
+.al-live[data-state='error'] { --level: var(--destructive); }
+.al-live[data-state='off'] { --level: var(--muted-foreground); }
+
+.al-live__levels {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+}
+
+.al-live__levels span {
+  width: 3px;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--level);
+  transform: scaleY(0.2);
+  transition: background 0.3s ease;
+}
+
+.al-live__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding: 0 5px 0 9px;
+  line-height: 1.4;
+}
+
+.al-live__text strong {
+  color: var(--level);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.al-live__text span {
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.al-live__stop {
+  fill: currentColor;
+  scale: 0.75;
+}
+
+.al-live .al-live__end,
+.al-live .al-live__end:hover:not(:disabled) {
+  border-radius: 50%;
+  background: #c62828;
+  color: #fff;
+}
+
+.al-live .al-live__end:hover:not(:disabled) {
+  background: #a91f1f;
+}
+
+.al-live__notice {
+  display: grid;
+  gap: 2px;
+}
+
+.al-live__notice div {
+  display: flex;
+  gap: 6px;
+  padding-top: 6px;
+}

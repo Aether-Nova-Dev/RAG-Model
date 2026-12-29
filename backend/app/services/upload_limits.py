@@ -7,11 +7,12 @@ Three limits stop one user from overloading the server:
   final check runs under the per-user storage lock (``db.locks.lock_user_storage``), so two
   uploads at the same moment cannot both pass it;
 * rate: UPLOAD_RATE_MAX_FILES files per UPLOAD_RATE_FILES_WINDOW_MINUTES and
-  UPLOAD_RATE_MAX_BYTES per UPLOAD_RATE_BYTES_WINDOW_MINUTES, counted in Redis. A refused
-  upload gets HTTP 429 with Retry-After and is not counted;
-* batch: at most UPLOAD_BATCH_MAX_FILES files in one pre-check (POST /documents/upload-check).
-  Each file is still uploaded with its own request, so the rate limit is what the server
-  enforces on every upload.
+  UPLOAD_RATE_MAX_BYTES per UPLOAD_RATE_BYTES_WINDOW_MINUTES, counted in Redis, against floods.
+  A refused upload gets HTTP 429 with Retry-After and is not counted; the upload list waits
+  that long and sends the file again, so a big batch queues instead of failing (AL-459);
+* batch: at most UPLOAD_BATCH_MAX_FILES files in one pre-check (POST /documents/upload-check),
+  a cap on the request size only. The pre-check refuses a batch for storage, never for the
+  rate limit. There is no limit on how many documents a user keeps.
 
 Rate-limit refusals are not suspicious: they never count toward automatic quarantine.
 """
@@ -244,28 +245,3 @@ async def rate_room(user_id: uuid.UUID) -> RateRoom:
         files_reset=max(0, int(files_ttl)),
         bytes_reset=max(0, int(bytes_ttl)),
     )
-
-
-def check_batch_rate(room: RateRoom, count: int, size: int) -> None:
-    """Raise 429 when a planned batch of `count` files and `size` bytes does not fit `room`."""
-    if room.uploads_left is not None and count > room.uploads_left:
-        wait = max(1, room.files_reset)
-        left = room.uploads_left
-        if left == 0:
-            detail = f"Upload limit reached: {_files_rule()}. Try again in {format_wait(wait)}."
-        else:
-            detail = (
-                f"Upload limit: {_files_rule()}. You can upload {left} more "
-                f"file{'' if left == 1 else 's'} now. Remove some files or try again in {format_wait(wait)}."
-            )
-        raise _too_many(detail, wait)
-    if room.bytes_left is not None and size > room.bytes_left:
-        wait = max(1, room.bytes_reset)
-        if room.bytes_left == 0:
-            detail = f"Upload limit reached: {_bytes_rule()}. Try again in {format_wait(wait)}."
-        else:
-            detail = (
-                f"Upload limit: {_bytes_rule()}. You can upload {format_bytes(room.bytes_left)} more "
-                f"now. Remove some files or try again in {format_wait(wait)}."
-            )
-        raise _too_many(detail, wait)

@@ -9,11 +9,12 @@ To regenerate the raw list:
 git log develop --merges --first-parent --format='%cs %s%n%b'
 ```
 
-## Upgrade slots
+## Planned
 
 | Planned | Where it lands |
 |---|---|
-| Live voice conversation (speak a question, hear the answer) | `whisper-voice` service, `/api/v1/speech/*`, chat composer. See [ARCHITECTURE.md §10](ARCHITECTURE.md) |
+| Docs for PRs #146-#150, data-flow slides with every limit (`docs/presentation/slide-01` – `slide-13`), detailed AI pipeline diagram, extension README | PR from `muhammad-ayyan-pptx`: `docs/presentation/`, `docs/ai_pipeline.mmd`; old slide sources (`presentation/src`) and the `slides` mode of `render_docs.py` removed |
+| Background voices in Live voice (AL-456) | `services/liveAudio.ts`, `useLiveVoice.ts` |
 | Next items | Add a row here when the PR is opened |
 
 ---
@@ -22,6 +23,21 @@ git log develop --merges --first-parent --format='%cs %s%n%b'
 
 | Date | PR | Change |
 |---|---|---|
+| 2026-12-29 | #150 | PowerPoint (PPTX) upload: indexed slide by slide (slide title as section, text boxes, tables, speaker notes, pictures to OCR); everyone, the owner included, views it as a PDF preview with one page per slide; `.pptx` in the web app, the extension and the `file_types` filter. Also brings Ahmed's chat scope (28 Dec): `collection_ids` / `document_ids` on chat, keyword and live search, resolved in PostgreSQL and fail-closed when empty; a chat started with one collection is locked to it (`conversations.collection_id`, migration `c9e4a2b7d1f6`); an `<active_scope>` block in the prompt; the history grouped by collection; publishing keeps the collection and rebuilds the copy's chunk rows (migration `b8d3f1a2c4e5`). The extension's panel now opens only on LMS tabs |
+| 2026-12-29 | #148 | AetherLink Assistant browser extension (`aetherlink-assistant-extension/`): syncs Moodle (LMS) course files into AetherLink collections, Ask AI with chat history and a file scope, dictation and Live voice; uses the login of an open AetherLink tab; files the server would refuse are skipped before sending, so an account is not quarantined |
+| 2026-12-28 | #147 | Sign out of all devices (AL-458, FR-118): `POST /auth/logout-all`, per-user cutoff in Redis, Sessions section in the account window, audit event `auth_signed_out_everywhere` |
+| 2026-12-27 | #146 | View shared public sources from chat citations, as their safe preview, view only; each view is audit-logged as `public_document_viewed` |
+| 2026-12-27 | #145 | No raw exception text in ChromaDB admin console or `/retrieval/query` errors: fixed 503/500 messages, details only in the backend log |
+| 2026-12-27 | #144 | Documentation overhaul: architecture, data flow (incl. Live voice) and ER diagrams, privacy and access page (admins read chunk text by design), API and configuration references |
+| 2026-12-27 | #143 | Upload queue: no per-user document cap, 1,000 files per selection, 60 files per minute, the upload list waits on 429 and continues (AL-459) |
+| 2026-12-27 | #142 | Remove the unused reply-follow helper; longer test timeouts so the full frontend run is stable (AL-428, AL-432) |
+| 2026-12-27 | #141 | New UI: Live voice bar replaces the orb, UI sounds (off by default), snow effects, admin System Settings for search mode and thresholds, root `DESIGN.md` and `PRODUCT.md` |
+| 2026-12-27 | #139 | Live voice speaks answers that arrive whole, such as the no-information reply (AL-428) |
+| 2026-12-26 | #137 | Live voice closes on a click or any key; long replies follow the spoken sentence (AL-428) |
+| 2026-12-26 | #135 | Handwriting route with RapidOCR PP-OCRv6; the `whisper` service is OCR only, without PyTorch (AL-425, AL-426) |
+| 2026-12-25 | #134 | Live voice conversation and Listen with the new `whisper-voice` container: faster-whisper speech-to-text, Kokoro text-to-speech (AL-428) |
+| 2026-12-25 | #133 | Remove Cloudflare Tunnel support from Caddy |
+| 2026-12-25 | #131 | Documentation, diagrams and slides updated to `develop`; evaluation report fixed |
 | 2026-12-25 | #130 | 1 GB uploads and admin-set per-user storage limits (FR-085 / AL-350 – AL-352) |
 | 2026-12-25 | #129 | Lens magnifier in the PDF and TXT viewers |
 | 2026-12-24 | #128 | ChromaDB explorer API and admin page, User Health redesign, unified sticky header with sidebar toggle |

@@ -1,4 +1,5 @@
-"""Authentication routes: Firebase Google sign-in, JWT refresh rotation, and logout (FR-003)."""
+"""Authentication routes: Firebase Google sign-in, JWT refresh rotation, logout (FR-003) and
+sign out of all devices (FR-118)."""
 import logging
 from typing import Annotated
 
@@ -29,7 +30,9 @@ from backend.app.services import audit_log
 from backend.app.services.auth_state import (
     AuthStateUnavailableError,
     blacklist_token,
+    is_session_revoked,
     is_token_blacklisted,
+    revoke_all_sessions,
 )
 from backend.app.services.firebase_auth import (
     FirebaseAuthUnavailableError,
@@ -299,7 +302,9 @@ async def refresh_tokens(payload: RefreshRequest, db: DbSession) -> TokenRespons
         raise _unauthorized("Invalid or expired refresh token.") from exc
 
     try:
-        if await is_token_blacklisted(payload.refresh_token):
+        if await is_token_blacklisted(payload.refresh_token) or await is_session_revoked(
+            claims["user_id"], claims["iat"]
+        ):
             raise _unauthorized("Refresh token has been revoked.")
     except AuthStateUnavailableError as exc:
         raise _service_unavailable(exc) from exc
@@ -351,3 +356,27 @@ async def logout(
     except AuthStateUnavailableError as exc:
         raise _service_unavailable(exc) from exc
     return MessageResponse(message="Logged out.")
+
+
+@router.post("/logout-all", response_model=MessageResponse)
+async def logout_all(request: Request, current_user: CurrentUser) -> MessageResponse:
+    """FR-118: sign the caller out of every device, this one included.
+
+    Logout ends one device's session; JWTs are stateless, so the other devices keep valid
+    tokens until they expire (refresh tokens: days). This stores a per-user cutoff time in
+    Redis, and every access and refresh token issued up to now is refused from then on.
+    Signing in again issues new tokens. Other users are not affected.
+    """
+    try:
+        await revoke_all_sessions(current_user.id)
+    except AuthStateUnavailableError as exc:
+        raise _service_unavailable(exc) from exc
+
+    await audit_log.record_security_event(
+        event_type=audit_log.AUTH_SIGNED_OUT_EVERYWHERE,
+        user_id=current_user.id,
+        filename=None,
+        reason="signed_out_of_all_devices",
+        ip_address=_client_ip(request),
+    )
+    return MessageResponse(message="Signed out of all devices.")

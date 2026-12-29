@@ -403,7 +403,7 @@ export class MicVad {
 
 // ------------------------------------------------------------------ text helpers
 
-/** Remove markdown, links and [1]-style citations so they are neither shown under the orb nor spoken. */
+/** Remove markdown, links and [1]-style citations so they are neither shown in the voice bar nor spoken. */
 export function cleanForSpeech(text: string): string {
   return text
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
@@ -412,6 +412,15 @@ export function cleanForSpeech(text: string): string {
     .replace(/\s+([.,!?;:])/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Text still to speak when an answer is final. Answers the backend sends whole, with no streamed
+ * words (such as "The uploaded documents do not contain enough information..."), are spoken in
+ * full; a streamed answer was already spoken sentence by sentence, so nothing is added.
+ */
+export function unstreamedAnswer(streamed: string, answer: string): string {
+  return streamed.trim() ? '' : answer.trim();
 }
 
 const SENTENCE_END = /[.!?…]+["')\]]*(?=\s)|\n+/g;
@@ -468,12 +477,16 @@ export interface SpeechPlayerOptions {
   synthesize: SynthesizeFn;
   /** Called when the first sentence starts playing. */
   onSpeakingStart?: () => void;
+  /** Called as each sentence starts playing (its text), so the screen can follow the voice. */
+  onSentenceStart?: (text: string) => void;
   /** Called when everything queued has been spoken and no more text is expected. */
   onIdle?: () => void;
-  /** Agent voice level 0..1 (for the orb). */
+  /** Agent voice level 0..1 (for the voice bar's level meter). */
   onLevel?: (level: number) => void;
   /** Server TTS failed; switched to the browser voice. */
   onFallback?: () => void;
+  /** Play straight to the speakers: for reading aloud, when no microphone is open. */
+  direct?: boolean;
 }
 
 interface QueueItem {
@@ -581,7 +594,7 @@ export class SpeechPlayer {
     const ctx = this.ctx;
     const analyser = this.analyser;
     if (!ctx || !analyser) return;
-    this.loopback = await createEchoCancelledOutput(ctx);
+    this.loopback = this.opts.direct ? null : await createEchoCancelledOutput(ctx);
     if (this.ctx !== ctx) {
       this.loopback?.close(); // disposed while connecting
       this.loopback = null;
@@ -725,6 +738,7 @@ export class SpeechPlayer {
           this.started = true;
           this.opts.onSpeakingStart?.();
         }
+        if (buffer || this.browserVoice) this.opts.onSentenceStart?.(item.text);
         if (buffer) await this.playBuffer(buffer, gen);
         else if (this.browserVoice) await this.speakWithBrowser(item.text, gen);
         if (gen !== this.generation) return;

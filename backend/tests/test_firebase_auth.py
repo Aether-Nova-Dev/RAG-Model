@@ -39,7 +39,7 @@ async def test_verify_firebase_id_token_valid_payload(monkeypatch):
     _mock_firebase_app(monkeypatch, "rag-project-84197")
     captured = {}
 
-    def _fake_verify(token, app=None, check_revoked=False):
+    def _fake_verify(token, app=None, check_revoked=False, **_kwargs):
         captured["token"] = token
         captured["check_revoked"] = check_revoked
         return {

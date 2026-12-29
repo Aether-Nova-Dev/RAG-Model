@@ -1,6 +1,6 @@
 # Configuration
 
-Every setting the system reads, with its default on `develop` (`7609ed2`, 25 Dec 2026). Settings live in
+Every setting the system reads, with its default on `develop` (`098201c`, 29 Dec 2026, after PR #150). Settings live in
 `backend/app/core/config.py` and are read from the environment / `.env` (template: `.env.example`).
 In Docker, values under `environment:` in `docker-compose.yml` take precedence over `.env`.
 
@@ -84,6 +84,7 @@ Never commit `.env`. Outside `ENV=development`, the backend refuses to start wit
 | `LIVE_SEARCH_RATE_WINDOW_SECONDS` / `_MAX_REQUESTS` / `_MAX_EMBEDDINGS` | `60` / `60` / `30` | Live search limits per user |
 | `RERANKER_ENABLED` / `RERANKER_MODEL` | `True` / `BAAI/bge-reranker-v2-m3` | Used when a request sends `rerank: true` |
 | `RERANKER_ALLOW_DOWNLOAD` / `RERANKER_MAX_LENGTH` / `RERANK_CANDIDATES` | `True` / `512` / `20` | |
+| `SYSTEM_SETTINGS_PATH` | empty = `UPLOAD_DIR/system_settings.json` | Where the admin System Settings (search mode, thresholds, `top_k`) are saved. While no file exists, the values above apply; a saved file overrides them for chat, `/retrieval/query` and live search |
 
 ## Chat and question answering
 
@@ -94,7 +95,7 @@ Never commit `.env`. Outside `ENV=development`, the backend refuses to start wit
 | `ROUTER_TIMEOUT_MS` / `ROUTER_NUM_PREDICT` / `ROUTER_KEEP_ALIVE` | `10000` / `128` / `30m` | |
 | `ROUTER_HISTORY_TURNS` / `ROUTER_ANSWER_CHARS` | `4` / `300` | History the router sees |
 | `ROUTER_MIN_CONFIDENCE` | `0.65` | Below it the assistant asks to clarify |
-| `ROUTER_DOC_LIST_LIMIT` | `15` | Document names given to the router |
+| `ROUTER_DOC_LIST_LIMIT` | `15` | Document names given to the router, and file names listed in the chat's `<active_scope>` block (PR #150) |
 | `REWRITE_ENABLED` and `REWRITE_*` | `True`, 3 turns, 500 ms, 400 / 300 chars, 32 tokens, `30m` | Follow-up rewriting when the router is off |
 | `CONVERSATION_HISTORY_TURNS` / `CONVERSATION_HISTORY_MAX_TOKENS` | `6` / `1500` | History sent with a question |
 | `CONVERSATION_RECENT_TURNS` / `CONVERSATION_MAX_RELEVANT_TURNS` | `6` / `6` | Context prioritisation |
@@ -139,9 +140,9 @@ Never commit `.env`. Outside `ENV=development`, the backend refuses to start wit
 |---|---|---|
 | `UPLOAD_DIR` | `uploads` (`/data/uploads` in Docker) | File storage root |
 | `MAX_UPLOAD_BYTES` | 1 GB | Per file; every limit a large file passes is in [LARGE_UPLOADS.md](LARGE_UPLOADS.md) |
-| `UPLOAD_BATCH_MAX_FILES` | `10` | Per batch |
+| `UPLOAD_BATCH_MAX_FILES` | `1000` | Files per selection (a cap on one pre-check request); there is no limit on how many documents a user keeps (AL-459) |
 | `MAX_USER_STORAGE_BYTES` | 1 GB | Default per user; an admin can set one user's limit (`users.storage_limit_bytes`, 1 MB – 1 TB) |
-| `UPLOAD_RATE_MAX_FILES` / `UPLOAD_RATE_FILES_WINDOW_MINUTES` | `20` / `10` | |
+| `UPLOAD_RATE_MAX_FILES` / `UPLOAD_RATE_FILES_WINDOW_MINUTES` | `60` / `1` | Against floods. On 429 the upload list waits for `Retry-After` and continues, so big batches queue (AL-459) |
 | `UPLOAD_RATE_MAX_BYTES` / `UPLOAD_RATE_BYTES_WINDOW_MINUTES` | 2 GB / `60` | |
 | `CLAMAV_HOST` / `CLAMAV_PORT` / `CLAMAV_TIMEOUT_SECONDS` | `localhost` / `3310` / `600` | |
 | `CLAMAV_QUARANTINE_DIR` | `quarantine` (`/data/quarantine` in Docker) | |
@@ -153,7 +154,7 @@ Never commit `.env`. Outside `ENV=development`, the backend refuses to start wit
 | `PARSER_INPUT_MODE` | `stdin` | `stdin` streams the file into the sandbox; `mount` bind-mounts it read-only (needs read access for UID 10001) |
 | `PARSER_MAX_OUTPUT_BYTES` / `PARSER_LAYOUT_MAX_OUTPUT_BYTES` / `PARSER_PREVIEW_MAX_OUTPUT_BYTES` | 200 / 400 / 48 MB | Output caps |
 
-## OCR and speech (`whisper` service)
+## OCR (`whisper` service) and speech (`whisper-voice` service)
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -162,12 +163,14 @@ Never commit `.env`. Outside `ENV=development`, the backend refuses to start wit
 | `OCR_PIPELINE` / `OCR_ADAPTIVE_LANG` / `OCR_ADAPTIVE_FORMAT` | `adaptive` / `eng` / `markdown` | |
 | `OCR_DOCUMENT_BUDGET_SECONDS` / `OCR_BATCH_SIZE` | `300` / `1` | |
 | `IMAGE_MIN_TEXT_CHARS` | `20` | An uploaded image needs at least this many letters/digits of OCR text to be indexed |
+| `OCR_RAPID_VERSION` / `OCR_RAPID_MODEL` / `OCR_RAPID_THREADS` | `PP-OCRv6` / `small` / `4` | RapidOCR models in the `whisper` service (AL-426); other choices must be baked into the image |
+| `OCR_HANDWRITING_MAX_CONF` / `OCR_HANDWRITING_MIN_LOW_SHARE` / `OCR_HANDWRITING_MIN_WORDS` | `65` / `0.3` / `5` | Handwriting check: a page Tesseract reads with lower confidence goes to RapidOCR whole ([HANDWRITING_OCR_SPIKE.md](HANDWRITING_OCR_SPIKE.md)) |
 | `STT_ENABLED` | `True` | Voice questions |
-| `WHISPER_STT_URL` | empty = `WHISPER_OCR_URL` | Speech-to-text service |
+| `WHISPER_STT_URL` | empty = `http://whisper-voice:9000` | Speech-to-text service (the `whisper` service has no speech model since AL-426) |
 | `STT_TIMEOUT_SECONDS` / `STT_MAX_UPLOAD_BYTES` | `60` / 10 MB | |
-
-> **Upgrade slot: live voice conversation.** Its settings (for example text-to-speech service, voice and
-> limits) go in this section when merged.
+| `TTS_ENABLED` | `True` | Spoken replies (Live voice, Listen) |
+| `WHISPER_TTS_URL` | empty = the STT URL | Text-to-speech service (Kokoro in `whisper-voice`) |
+| `TTS_TIMEOUT_SECONDS` / `TTS_MAX_CHARS` / `TTS_RATE_LIMIT_PER_MINUTE` | `30` / `600` / `120` | Per sentence; per user per minute |
 
 ## Docker Compose only
 
@@ -175,7 +178,10 @@ Never commit `.env`. Outside `ENV=development`, the backend refuses to start wit
 |---|---|---|
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_PORT` | `rag_db` / `postgres` / `postgres` / `5432` | Database container |
 | `REDIS_PORT`, `OLLAMA_PORT`, `WHISPER_PORT`, `BACKEND_PORT` | `6379`, `11434`, `9000`, `8000` | Laptop-side ports (loopback only) |
-| `WHISPER_MODEL` | `base` | Whisper speech model |
+| `VOICE_WHISPER_MODEL` | `base` | Speech model baked into `whisper-voice` |
+| `WHISPER_VOICE_PORT` | `9001` | Laptop-side port of `whisper-voice` |
+| `VOICE_TTS_VOICE` / `VOICE_BEAM_SIZE` | `af_heart` / `1` | Kokoro voice; faster-whisper beam size |
+| `VOICE_STT_THREADS` / `VOICE_TTS_THREADS` / `VOICE_CPUS` / `VOICE_MEM_LIMIT` | `6` / `6` / `6` / `2g` | `whisper-voice` resources |
 | `BACKEND_CPUS` / `BACKEND_MEMORY`, `WORKER_CPUS` / `WORKER_MEMORY` | `4` / `4g` | Resource caps |
 | `WORKER_CONCURRENCY` | `1` | Celery processes |
 | `PUBLIC_BIND` / `HTTP_PORT` / `HTTPS_PORT` / `SITE_ADDRESS` | `127.0.0.1` / `80` / `443` / `localhost` | Caddy |

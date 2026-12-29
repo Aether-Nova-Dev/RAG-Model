@@ -30,7 +30,7 @@ export interface UploadRejection {
 // Checks we can do before sending anything (the server re-checks everything)
 export function precheck(file: File): UploadRejection | null {
   if (!ALLOWED_EXTENSIONS.includes(extensionOf(file.name))) {
-    return { kind: 'type', title: 'Unsupported file type', reason: 'Only PDF, DOCX, TXT, PNG and JPG files are allowed.', security: false, retryable: false };
+    return { kind: 'type', title: 'Unsupported file type', reason: 'Only PDF, DOCX, PPTX, TXT, PNG and JPG files are allowed.', security: false, retryable: false };
   }
   if (file.size === 0) {
     return { kind: 'empty', title: 'Empty file', reason: 'The file is empty (0 bytes).', security: false, retryable: false };
@@ -52,6 +52,22 @@ export function rejectedByScan(reason?: string | null): UploadRejection {
     retryable: false,
     note: 'Uploads are scanned for viruses after they are sent. This file was moved to quarantine: it will not be indexed and cannot be opened.',
   };
+}
+
+const RATE_WAIT_DEFAULT_S = 60; // the per-minute upload window, when the server sends no Retry-After
+const RATE_WAIT_MAX_S = 3600; // the longest window (bytes per hour)
+
+/**
+ * Seconds to wait before sending a file again after the upload rate limit (HTTP 429), from the
+ * server's Retry-After header; null for every other error. The upload list waits this long and
+ * continues, so a big batch queues instead of failing (AL-459).
+ */
+export function rateLimitWait(error: unknown): number | null {
+  if (statusOf(error) !== 429 || !axios.isAxiosError(error)) return null;
+  const header = error.response?.headers?.['retry-after'];
+  const seconds = Number.parseInt(String(header ?? ''), 10);
+  if (!Number.isFinite(seconds) || seconds <= 0) return RATE_WAIT_DEFAULT_S;
+  return Math.min(seconds, RATE_WAIT_MAX_S);
 }
 
 export function describeUploadError(error: unknown): UploadRejection {
@@ -89,7 +105,7 @@ export function describeUploadError(error: unknown): UploadRejection {
       return { kind: 'disguised', title: 'File rejected: security check failed', reason: "MIME mismatch: the file's content does not match its extension (possible disguised file).", security: true, retryable: false };
     }
     if (text.includes('invalid file type')) {
-      return { kind: 'type', title: 'Unsupported file type', reason: 'Only PDF, DOCX, TXT, PNG and JPG files are allowed.', security: false, retryable: false };
+      return { kind: 'type', title: 'Unsupported file type', reason: 'Only PDF, DOCX, PPTX, TXT, PNG and JPG files are allowed.', security: false, retryable: false };
     }
     if (text.includes('size')) {
       return { kind: 'size', title: 'File too large', reason: detail, security: false, retryable: false };

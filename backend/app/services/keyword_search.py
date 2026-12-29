@@ -219,6 +219,8 @@ async def keyword_search(
     terms = list(dict.fromkeys(tokenize(query)))
     if not terms or not (include_public or include_private):
         return terms, []
+    if document_ids is not None and not document_ids:
+        return terms, []
 
     owner = uuid.UUID(str(user_id))
     index = await asyncio.to_thread(_get_index, owner, include_public, include_private)

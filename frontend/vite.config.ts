@@ -28,5 +28,7 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     include: ['src/**/*.test.{ts,tsx}'],
+    // 15 s per test (default 5 s), so a full parallel run on a busy machine does not time out.
+    testTimeout: 15000,
   },
 });

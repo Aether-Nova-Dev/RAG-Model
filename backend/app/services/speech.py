@@ -1,4 +1,4 @@
-"""Speech-to-text HTTP client for the internal Whisper ASR microservice."""
+"""HTTP clients for the internal whisper-voice service: speech-to-text (faster-whisper) and text-to-speech (Kokoro)."""
 from __future__ import annotations
 
 from dataclasses import dataclass

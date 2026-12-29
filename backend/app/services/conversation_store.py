@@ -17,6 +17,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.db.rls import configure_rls_context
+from backend.app.models.collection import Collection
 from backend.app.models.conversation import Citation, Conversation, Message
 from backend.app.models.document import Document
 from backend.app.schemas.chat import (
@@ -341,6 +342,7 @@ async def save_turn(
     question: str,
     answer: ChatAnswer,
     create_if_missing: bool,
+    collection_id: uuid.UUID | None = None,
 ) -> tuple[Conversation, Message, Message]:
     """Atomically persist a completed (user question, assistant answer) turn.
 
@@ -362,6 +364,7 @@ async def save_turn(
             conversation = Conversation(
                 id=answer.conversation_id,
                 user_id=user_id,
+                collection_id=collection_id,
                 title=derive_title(question),
                 created_at=user_ts,
                 updated_at=assistant_ts,
@@ -438,12 +441,20 @@ async def list_conversations(
         .scalar_subquery()
     )
     result = await db.execute(
-        select(Conversation, msg_count.label("message_count"))
+        select(
+            Conversation,
+            msg_count.label("message_count"),
+            Collection.name.label("collection_name"),
+        )
+        .outerjoin(
+            Collection,
+            (Conversation.collection_id == Collection.id) & (Collection.user_id == user_id),
+        )
         .where(Conversation.user_id == user_id)
         .order_by(last_activity.desc(), Conversation.created_at.desc(), Conversation.id.desc())
     )
     summaries: list[ConversationSummary] = []
-    for conv, count in result.all():
+    for conv, count, col_name in result.all():
         summaries.append(
             ConversationSummary(
                 id=conv.id,
@@ -451,6 +462,8 @@ async def list_conversations(
                 created_at=conv.created_at,
                 updated_at=conv.updated_at or conv.created_at,
                 message_count=int(count or 0),
+                collection_id=conv.collection_id,
+                collection_name=col_name,
             )
         )
     return summaries
@@ -491,6 +504,15 @@ async def get_conversation_detail(
         cited_doc_ids,
         user_role=user_role,
     )
+    collection_name: str | None = None
+    if conversation.collection_id is not None:
+        col_result = await db.execute(
+            select(Collection.name).where(
+                Collection.id == conversation.collection_id,
+                Collection.user_id == user_id,
+            )
+        )
+        collection_name = col_result.scalar_one_or_none()
     messages = [_to_message_schema(m, accessible_ids=accessible_ids) for m in rows]
     return ConversationDetail(
         id=conversation.id,
@@ -498,6 +520,8 @@ async def get_conversation_detail(
         created_at=conversation.created_at,
         updated_at=conversation.updated_at or conversation.created_at,
         message_count=len(messages),
+        collection_id=conversation.collection_id,
+        collection_name=collection_name,
         messages=messages,
     )
 

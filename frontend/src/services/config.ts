@@ -9,10 +9,12 @@ export const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024;
 // Must match backend STT limits (STT_MAX_UPLOAD_BYTES)
 export const MAX_AUDIO_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const MAX_RECORDING_SECONDS = 120;
-// FR-087: files in one upload batch (backend UPLOAD_BATCH_MAX_FILES, checked by /documents/upload-check)
-export const UPLOAD_BATCH_MAX_FILES = 10;
+// FR-087: files in one upload batch (backend UPLOAD_BATCH_MAX_FILES, checked by /documents/upload-check).
+// Only a cap on one selection: there is no limit on how many documents a user keeps, and a big
+// batch is sent in a queue that waits out the per-minute upload limit (AL-459).
+export const UPLOAD_BATCH_MAX_FILES = 1000;
 // FR-084 / AL-344: PNG and JPG images are read with OCR on the server.
-export const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.png', '.jpg', '.jpeg'];
+export const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.pptx', '.txt', '.png', '.jpg', '.jpeg'];
 
 // Firebase Web SDK public client configuration (read exclusively from Vite env vars).
 export const FIREBASE_CONFIG = {

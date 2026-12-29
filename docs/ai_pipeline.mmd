@@ -1,34 +1,208 @@
+---
+title: "AetherLink · how data moves through the system, with every limit (develop, December 2026)"
+config:
+  flowchart:
+    curve: basis
+    nodeSpacing: 26
+    rankSpacing: 44
+    htmlLabels: true
+---
 flowchart TB
-    subgraph ING["Ingestion: once per uploaded document (Celery worker)"]
-        I1["Upload checks<br/>type, size, python-magic, SHA-256"] --> I2["Stage + queue"]
-        I2 --> I3["ClamAV malware scan"]
-        I3 --> I4["Sandbox parsing<br/>no network, 2 GB, 600 s"]
-        I4 --> I5["OCR of images<br/>whisper: Tesseract + RapidOCR"]
-        I5 --> I6["Near-duplicate check<br/>MinHash, 50% or more"]
-        I6 --> I7["Clean + chunk<br/>400 tokens / 80 overlap"]
-        I7 --> I8["Enrich<br/>page, section, summary"]
-        I8 --> I9["Embed<br/>nomic-embed-text, 768 dims"]
-        I9 --> I10["Safe preview copy<br/>status: indexed"]
-    end
+  %% Animated links = data moving. Each box: what happens · the limit · what happens when the limit is exceeded.
 
-    subgraph STORE["Shared stores"]
-        CH[("ChromaDB<br/>user_id_private + public_knowledge")]
-        PG[("PostgreSQL<br/>document_chunks, RLS, keyword index")]
-    end
+  subgraph S1["1 · Sign-in, checked on every request"]
+    direction LR
+    A1["<b>Google sign-in</b><br/>Firebase token checked<br/>⏱ clock skew ≤ 60 s<br/>✕ bad token → 401"]
+    A2["<b>Our own tokens</b><br/>⏱ access 24 h · refresh 7 days<br/>⟳ expired → refreshed quietly"]
+    A3["<b>Every request</b><br/>revocation list in Redis<br/>✕ revoked → 401 · Redis down → 503"]
+    A4["<b>Account active?</b><br/>✕ quarantined → 401"]
+    A1 a1@--> A2 a2@--> A3 a3@--> A4
+  end
 
-    subgraph ANS["Answering: every question (POST /chat/ask)"]
-        Q1["Question + recent turns"] --> Q2["Intent router<br/>chat / general / document / refuse"]
-        Q2 --> Q3["Hybrid search<br/>semantic + BM25, rank fusion"]
-        Q3 --> Q4["RLS re-check of every passage"]
-        Q4 --> Q5["Relevance cut + evidence rule"]
-        Q5 --> Q6["Injection cleaning<br/>context window 6,000 tokens"]
-        Q6 --> Q7["Groq qwen3.8-27b → gpt-oss-120b<br/>→ Alibaba qwen-plus"]
-        Q7 --> Q8["Citation check, highlights,<br/>confidence, comparison"]
-        Q8 --> Q9["Answer + sources<br/>saved with citations"]
-    end
+  subgraph S2["2 · Upload gate, inside the request (POST /documents)"]
+    direction LR
+    U1["<b>File chosen</b><br/>PDF · DOCX · PPTX · TXT · PNG · JPG<br/>web app or LMS extension"]
+    U2["<b>File size</b><br/>⏱ ≤ 1 GB per file<br/>✕ over → 400"]
+    U3["<b>Upload rate</b><br/>⏱ 60 files/min · 2 GB/hour<br/>⟳ over → 429 + wait, retried"]
+    U4["<b>File type</b><br/>bytes must match the name<br/>✕ wrong → 400 · 5 in 10 min → quarantine"]
+    U5["<b>Duplicate?</b><br/>SHA-256 · private per user, public global<br/>✕ same content → 409"]
+    U6["<b>Storage left</b><br/>⏱ 1 GB per user · admin sets 1 MB – 1 TB<br/>✕ full → 413"]
+    U7["<b>Staging + queue</b><br/>⏱ 2 at once per user · 5 – 30 min<br/>⟳ others wait · over time → failed"]
+    U1 u1@--> U2 u2@--> U3 u3@--> U4 u4@--> U5 u5@--> U6 u6@--> U7
+  end
 
-    I9 --> CH
-    I8 --> PG
-    CH --> Q3
-    PG --> Q3
-    PG --> Q4
+  subgraph S3["3 · Processing (Celery worker)"]
+    direction LR
+    P1["<b>Virus scan</b><br/>ClamAV · ⏱ 600 s<br/>✕ infected → rejected + quarantine"]
+    P2["<b>Parser sandbox</b><br/>Docker, no network, read-only<br/>⏱ 2 GB RAM · 1 CPU · 600 s<br/>✕ Docker down → failed (never in-process)"]
+    P3["<b>Images out</b><br/>⏱ ≤ 40 per file · 8 MB each · 20 MB total<br/>resized to 2048 px"]
+    P1 p1@--> P2 p2@--> P3
+  end
+
+  subgraph S4["4 · OCR (whisper container, one image at a time)"]
+    direction LR
+    O1["<b>Analyse + fix</b><br/>invert · upscale to 32 px · deskew<br/>⏱ 60 s per image · 300 s per document<br/>↷ blank (contrast < 2) → skipped"]
+    O2["<b>Tesseract</b><br/>whole page first"]
+    O3{"<b>Handwriting?</b><br/>conf < 65 on ≥ 30 % of words"}
+    O4["<b>RapidOCR PP-OCRv6</b><br/>whole page"]
+    O5["<b>Layout + regions</b><br/>tables cell by cell · columns"]
+    O6["<b>Quality score</b><br/>⏱ < 0.70 → RapidOCR re-read"]
+    O7["<b>Markdown</b><br/>↷ failed image → skipped, logged"]
+    O1 o1@--> O2 o2@--> O3
+    O3 o3@-->|yes| O4 o4@--> O7
+    O3 o5@-->|no| O5 o6@--> O6 o7@--> O7
+  end
+
+  subgraph S3B["3 · Processing (continued)"]
+    direction LR
+    P4["<b>OCR text merged back</b><br/>at the image’s place<br/>✕ photo with < 20 characters → failed"]
+    P5["<b>Near-duplicate?</b><br/>MinHash<br/>✕ ≥ 50 % similar → failed"]
+    P6["<b>Clean + chunk</b><br/>⏱ 400 tokens · 80 overlap"]
+    P7["<b>Enrich</b><br/>page · section · summary"]
+    P8["<b>Embed</b><br/>nomic-embed-text · 768 numbers<br/>⏱ 32 per call<br/>✕ bad vectors after 3 retries → failed"]
+    P9["<b>Safe preview · indexed</b><br/>PPTX: a page per slide"]
+    P4 q1@--> P5 q2@--> P6 q3@--> P7 q4@--> P8 q5@--> P9
+  end
+
+  subgraph ST["Shared stores"]
+    direction LR
+    FS[("<b>File storage</b><br/>counts toward your 1 GB")]
+    CH[("<b>ChromaDB</b><br/>user_ID_private + public_knowledge")]
+    PG[("<b>PostgreSQL 17 + RLS</b><br/>chunks · keyword index · chats<br/>audit log 90 days")]
+    RD[("<b>Redis</b><br/>rate counters · revoked tokens · queue")]
+    FS ~~~ CH ~~~ PG ~~~ RD
+  end
+
+  subgraph S6["6 · Voice (whisper-voice)"]
+    direction LR
+    V1["<b>Recording</b><br/>⏱ ≤ 10 MB<br/>✕ too large → refused"]
+    V2["<b>Speech → text</b><br/>faster-whisper<br/>⏱ 60 s"]
+    V1 v1@--> V2
+  end
+
+  subgraph S5["5 · Ask (POST /chat/ask)"]
+    direction LR
+    Q1["<b>Question</b><br/>⏱ ≤ 4,000 chars (guests 500)<br/>✕ longer → 422"]
+    Q2["<b>Question rate</b><br/>⏱ 30/min · guests 3/min, 5/day<br/>⟳ over → 429"]
+    Q3["<b>Intent router</b><br/>⏱ confidence ≥ 0.65<br/>↷ out of scope → polite refusal"]
+    Q4["<b>Hybrid search</b><br/>vectors + BM25<br/>⏱ 24 + 24 candidates · ≥ 0.45"]
+    Q5["<b>RLS re-check</b><br/>every candidate, in PostgreSQL<br/>↷ foreign / deleted → dropped"]
+    Q6["<b>Merge, keep 6</b><br/>⏱ RRF k = 60 · top 6"]
+    Q7["<b>Strip injected orders</b><br/>↷ removed, answer flagged"]
+    Q8["<b>Close to the best</b><br/>⏱ within 0.12<br/>↷ further → dropped"]
+    Q9{"<b>Enough evidence?</b><br/>⏱ ≥ 2 passages, or 1 at ≤ 0.5<br/>✕ no → “not enough information”"}
+    Q1 k1@--> Q2 k2@--> Q3 k3@--> Q4 k4@--> Q5 k5@--> Q6 k6@--> Q7 k7@--> Q8 k8@--> Q9
+  end
+
+  subgraph S5B["5 · Answer"]
+    direction LR
+    L1["<b>Groq qwen3.8-27b</b><br/>⏱ ≤ 6,000 tokens · 60 s"]
+    L2["<b>Groq gpt-oss-120b</b>"]
+    L3["<b>Groq gpt-oss-20b</b>"]
+    L4["<b>Alibaba qwen-plus</b>"]
+    C1["<b>Citation check</b><br/>↷ unknown [n] → removed"]
+    C2["<b>Answer + sources</b><br/>saved owner-only"]
+    C3["<b>Listen</b> · Kokoro TTS<br/>⏱ 600 chars · 120/min<br/>⟳ down → browser voice"]
+    L1 f1@==>|limit| L2 f2@==>|limit| L3 f3@==>|fails| L4
+    L1 g1@--> C1
+    L4 g4@--> C1
+    C1 g5@--> C2 g6@--> C3
+  end
+
+  subgraph S7["7 · Admin"]
+    direction LR
+    M1["<b>Role check</b><br/>✕ not admin → 403"]
+    M2["<b>Manage users</b><br/>⏱ storage 1 MB – 1 TB<br/>⟳ below use → nothing deleted, uploads stop"]
+    M3["<b>ChromaDB console</b><br/>reads private chunk text (by design)<br/>✕ others’ private originals · chats"]
+    M1 m1@--> M2 m2@--> M3
+  end
+
+  S1 x1@-->|signed in| S2
+  S2 x2@--> S3
+  S3 x3@-->|images| S4
+  S4 x4@-->|text| S3B
+  S3B x5@-->|chunks · vectors · preview| ST
+  S6 x6@-->|spoken question| S5
+  ST x7@-->|search · RLS| S5
+  S5 x8@-->|top passages| S5B
+  S7 x9@-.->|limits · console| ST
+
+  a1@{ animation: fast }
+  a2@{ animation: fast }
+  a3@{ animation: fast }
+  u1@{ animation: fast }
+  u2@{ animation: fast }
+  u3@{ animation: fast }
+  u4@{ animation: fast }
+  u5@{ animation: fast }
+  u6@{ animation: fast }
+  p1@{ animation: fast }
+  p2@{ animation: fast }
+  o1@{ animation: fast }
+  o2@{ animation: fast }
+  o3@{ animation: fast }
+  o4@{ animation: fast }
+  o5@{ animation: fast }
+  o6@{ animation: fast }
+  o7@{ animation: fast }
+  q1@{ animation: fast }
+  q2@{ animation: fast }
+  q3@{ animation: fast }
+  q4@{ animation: fast }
+  q5@{ animation: fast }
+  v1@{ animation: fast }
+  k1@{ animation: fast }
+  k2@{ animation: fast }
+  k3@{ animation: fast }
+  k4@{ animation: fast }
+  k5@{ animation: fast }
+  k6@{ animation: fast }
+  k7@{ animation: fast }
+  k8@{ animation: fast }
+  f1@{ animation: slow }
+  f2@{ animation: slow }
+  f3@{ animation: slow }
+  g1@{ animation: fast }
+  g4@{ animation: fast }
+  g5@{ animation: fast }
+  g6@{ animation: fast }
+  m1@{ animation: slow }
+  m2@{ animation: slow }
+  x1@{ animation: fast }
+  x2@{ animation: fast }
+  x3@{ animation: fast }
+  x4@{ animation: fast }
+  x5@{ animation: fast }
+  x6@{ animation: fast }
+  x7@{ animation: fast }
+  x8@{ animation: fast }
+  x9@{ animation: slow }
+
+  classDef step fill:#EEF1FF,stroke:#3B4FD8,stroke-width:1.5px,color:#0B1433
+  classDef ocr fill:#E6F6F6,stroke:#1C9AA0,stroke-width:1.5px,color:#0B1433
+  classDef ask fill:#E5F5F2,stroke:#0E8A7E,stroke-width:1.5px,color:#0B1433
+  classDef decide fill:#FFF8CC,stroke:#C9A800,stroke-width:2px,color:#0B1433
+  classDef llm fill:#FFFBEA,stroke:#C9A800,stroke-width:1.5px,color:#0B1433
+  classDef done fill:#1C9AA0,stroke:#127075,color:#FFFFFF
+  classDef voice fill:#F3EAFB,stroke:#8B3FC7,stroke-width:1.5px,color:#0B1433
+  classDef admin fill:#FCEFE6,stroke:#B5571B,stroke-width:1.5px,color:#0B1433
+  classDef store fill:#0B1433,stroke:#F7E463,stroke-width:2px,color:#FFFFFF
+  class A1,A2,A3,A4,U1,U2,U3,U4,U5,U6,U7,P1,P2,P3,P4,P5,P6,P7,P8 step
+  class O1,O2,O4,O5,O6,O7 ocr
+  class O3,Q9 decide
+  class Q1,Q2,Q3,Q4,Q5,Q6,Q7,Q8,C1 ask
+  class L1,L2,L3,L4 llm
+  class P9,C2 done
+  class V1,V2,C3 voice
+  class M1,M2,M3 admin
+  class FS,CH,PG,RD store
+  style S1 fill:#F7F8FF,stroke:#C9CEE0
+  style S2 fill:#F7F8FF,stroke:#C9CEE0
+  style S3 fill:#F7F8FF,stroke:#C9CEE0
+  style S3B fill:#F7F8FF,stroke:#C9CEE0
+  style S4 fill:#F2FAFA,stroke:#CDEBEC
+  style ST fill:#EEF0F6,stroke:#D0D5E5
+  style S5 fill:#F2FAF8,stroke:#CBEAE2
+  style S5B fill:#F2FAF8,stroke:#CBEAE2
+  style S6 fill:#F8F3FD,stroke:#E3D3F4
+  style S7 fill:#FCF5EF,stroke:#F1DCCB

@@ -1,12 +1,19 @@
 // AL-359 (FR-087): multi-file upload list.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import UploadPanel from './UploadPanel';
 import { ToastProvider } from './Toast';
 import { UploadManagerProvider } from './UploadManager';
 import { POLL_INTERVAL_MS } from '../hooks/useUploadQueue';
 import type { Document, UploadCheckResponse } from '../types';
+
+// A small selection cap keeps the cap test fast (the real cap is 1,000 files, AL-459).
+vi.mock('../services/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../services/config')>()),
+  UPLOAD_BATCH_MAX_FILES: 10,
+}));
 
 vi.mock('../services/documentService', () => ({
   uploadCheck: vi.fn(),
@@ -48,6 +55,7 @@ function renderPanel() {
         <UploadPanel onUploaded={onUploaded} onUpdated={onUpdated} />
       </UploadManagerProvider>
     </ToastProvider>,
+    { wrapper: MemoryRouter },
   );
   return { onUploaded, onUpdated, input: screen.getByTestId('file-input') };
 }
@@ -105,12 +113,48 @@ describe('UploadPanel: multi-file upload (AL-359)', () => {
 
     const bar = await screen.findByRole('progressbar', { name: 'Uploading a.pdf' });
     expect(bar).toHaveAttribute('aria-valuenow', '40');
-    expect(within(rows()[0]).getByTestId('upload-row-stage')).toHaveTextContent('Uploading… 40%');
+    expect(within(rows()[0]).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40');
+    expect(rows()[0]).toHaveTextContent('40%');
     expect(within(rows()[1]).getByTestId('upload-row-stage')).toHaveTextContent('Waiting');
     expect(docs.uploadDocument).toHaveBeenCalledTimes(1);
 
     await act(async () => finishFirst(doc({ id: '1', filename: 'a.pdf' })));
     await waitFor(() => expect(docs.uploadDocument).toHaveBeenCalledTimes(2));
+  });
+
+  it('waits out the upload rate limit and continues instead of failing the file (AL-459)', async () => {
+    const rateLimited = Object.assign(new Error('Upload limit reached'), {
+      isAxiosError: true,
+      response: {
+        status: 429,
+        headers: { 'retry-after': '1' },
+        data: { detail: 'Upload limit reached: 60 files per minute. Try again in 1 second.' },
+      },
+    });
+    vi.mocked(docs.uploadDocument)
+      .mockImplementationOnce(async (f) => doc({ id: '1', filename: f.name }))
+      .mockRejectedValueOnce(rateLimited)
+      .mockImplementation(async (f) => doc({ id: `id-${f.name}`, filename: f.name }));
+    const { onUploaded, input } = renderPanel();
+    await userEvent.upload(input, [file('a.pdf'), file('b.pdf'), file('c.pdf')]);
+    await userEvent.click(screen.getByRole('button', { name: /upload 3 documents/i }));
+
+    await waitFor(() =>
+      expect(within(rows()[1]).getByTestId('upload-row-stage')).toHaveTextContent(
+        'Upload limit reached: continuing in 1 s',
+      ),
+    );
+    expect(screen.queryByTestId('upload-row-error')).not.toBeInTheDocument();
+
+    expect(await screen.findByText('3 files were uploaded.', {}, { timeout: 4000 })).toBeInTheDocument();
+    // b.pdf was sent again after the wait, then c.pdf.
+    expect(vi.mocked(docs.uploadDocument).mock.calls.map((call) => call[0].name)).toEqual([
+      'a.pdf',
+      'b.pdf',
+      'b.pdf',
+      'c.pdf',
+    ]);
+    expect(onUploaded).toHaveBeenCalledTimes(3);
   });
 
   it('keeps going when one file fails, and the failed file can be retried', async () => {

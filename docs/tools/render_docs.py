@@ -1,14 +1,13 @@
-"""Render the documentation images from their text sources.
+"""Render the documentation diagrams from their Mermaid sources.
 
-    python docs/tools/render_docs.py            # everything
-    python docs/tools/render_docs.py slides     # only docs/presentation/src/*.html
-    python docs/tools/render_docs.py diagrams   # only the Mermaid sources listed in DIAGRAMS
+    python docs/tools/render_docs.py            # every diagram listed in DIAGRAMS
+    python docs/tools/render_docs.py diagrams   # the same
 
-Slides:   docs/presentation/src/NN_name.html  ->  docs/presentation/NN_name.png (1920x1080)
-Diagrams: docs/<path>.mmd                     ->  docs/<path>.png
+Diagrams: docs/<path>.mmd  ->  docs/<path>.png
 
-Needs Google Chrome or Microsoft Edge, and Pillow for trimming diagrams. Diagrams load mermaid.js from the jsDelivr CDN at render time,
-so an internet connection is needed for them. Edit the .html / .mmd file, then re-run this script.
+Needs Google Chrome or Microsoft Edge, and Pillow for trimming. Diagrams load mermaid.js from the jsDelivr CDN at render time,
+so an internet connection is needed. Edit the .mmd file, then re-run this script.
+The presentation slides in docs/presentation/ are built outside this repo (see docs/presentation/README.md).
 """
 from __future__ import annotations
 
@@ -29,7 +28,8 @@ DIAGRAMS: dict[str, tuple[int, int]] = {
     "dfd/03_DFD_level1_processes.mmd": (2200, 3000),
     "dfd/04_DFD_level2_document_processing.mmd": (2600, 1600),
     "dfd/05_DFD_level2_question_answering.mmd": (2600, 1600),
-    "ai_pipeline.mmd": (1800, 3000),
+    "dfd/06_DFD_level2_live_voice.mmd": (2600, 1200),
+    "ai_pipeline.mmd": (3200, 3400),
 }
 
 BROWSERS = [
@@ -70,11 +70,6 @@ def screenshot(browser: str, page: Path, out: Path, width: int, height: int) -> 
     print(f"wrote {out.relative_to(DOCS.parent)}")
 
 
-def render_slides(browser: str) -> None:
-    for html in sorted((DOCS / "presentation" / "src").glob("[0-9]*.html")):
-        screenshot(browser, html, DOCS / "presentation" / f"{html.stem}.png", 1920, 1080)
-
-
 def render_diagrams(browser: str) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         for rel, (width, height) in DIAGRAMS.items():
@@ -99,9 +94,7 @@ def trim(png: Path, margin: int = 30) -> None:
 
 
 if __name__ == "__main__":
-    what = sys.argv[1] if len(sys.argv) > 1 else "all"
-    exe = find_browser()
-    if what in ("all", "slides"):
-        render_slides(exe)
-    if what in ("all", "diagrams"):
-        render_diagrams(exe)
+    what = sys.argv[1] if len(sys.argv) > 1 else "diagrams"
+    if what not in ("all", "diagrams"):
+        sys.exit(f"unknown mode {what!r}; use: python docs/tools/render_docs.py [diagrams]")
+    render_diagrams(find_browser())

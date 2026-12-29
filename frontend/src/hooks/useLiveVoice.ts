@@ -7,7 +7,7 @@
 //   - "stop", "wait", ...      -> the reply is dropped, nothing is asked
 //   - nothing, or just the agent's own words picked up by the mic (echo) -> the reply RESUMES
 // So the agent's own voice can at worst cause a short pause, never cut it off.
-// The orb tap and the Stop button stop the reply immediately.
+// The voice bar's Stop button stops the reply immediately.
 //
 // Problems: every failure (microphone, connection, speech recognition, answers, voice, session,
 // anything unexpected) becomes a plain-language `notice` that says what happened and what to do
@@ -25,6 +25,7 @@ import {
   concatPcm,
   encodeWav,
   looksLikeEcho,
+  unstreamedAnswer,
 } from '../services/liveAudio';
 import * as Notices from '../services/liveVoiceErrors';
 import type { LiveNotice } from '../services/liveVoiceErrors';
@@ -56,6 +57,8 @@ export interface UseLiveVoiceResult {
   youText: string;
   /** The agent's reply so far (current turn), without markdown or citation markers. */
   replyText: string;
+  /** The sentence being spoken right now (cleaned like replyText); '' when nothing is playing. */
+  speakingSentence: string;
   /** The current problem, in plain language, with what to do about it (null when all is well). */
   notice: LiveNotice | null;
   muted: boolean;
@@ -87,6 +90,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
   const [state, setStateRaw] = useState<LiveVoiceState>('idle');
   const [youText, setYouText] = useState('');
   const [replyText, setReplyText] = useState('');
+  const [speakingSentence, setSpeakingSentence] = useState('');
   const [notice, setNoticeState] = useState<LiveNotice | null>(null);
   const [muted, setMuted] = useState(false);
   const [usingBrowserVoice, setUsingBrowserVoice] = useState(false);
@@ -184,11 +188,12 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
 
   // ---------------------------------------------------------------- reply control
 
-  /** Drop the current reply for good (new question, "stop", Stop button, orb tap). */
+  /** Drop the current reply for good (new question, "stop", Stop button). */
   const dropReply = useCallback(() => {
     pausedFromRef.current = null;
     clearSlowTimer();
     playerRef.current?.cancel();
+    setSpeakingSentence('');
     splitterRef.current.reset();
     spokenRef.current = '';
     if (!askDoneRef.current) askAbortRef.current?.abort();
@@ -221,7 +226,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
     return true;
   }, [backToListening, setState]);
 
-  /** Stop button / orb tap: stop the agent right now. */
+  /** Stop button in the voice bar: stop the agent right now. */
   const interrupt = useCallback(() => {
     const current = stateRef.current;
     turnRef.current += 1;
@@ -294,6 +299,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
       clearPassingNotice();
       setYouText(question);
       setReplyText('');
+      setSpeakingSentence('');
       setState('thinking');
       pausedFromRef.current = null;
       splitterRef.current.reset();
@@ -301,6 +307,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
       playerRef.current?.begin();
 
       let gotWords = false;
+      let streamed = '';
       clearSlowTimer();
       slowTimerRef.current = window.setTimeout(() => {
         if (turn === turnRef.current && !gotWords) showNotice(Notices.slowAnswer());
@@ -322,6 +329,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
             clearSlowTimer();
             if (noticeRef.current?.code === 'slow-answer') showNotice(null);
           }
+          streamed += chunk;
           setReplyText((prev) => prev + chunk);
           for (const sentence of splitterRef.current.push(chunk)) speak(sentence);
         },
@@ -353,11 +361,15 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
         }
         playerRef.current?.cancel();
         setReplyText('');
+        setSpeakingSentence('');
         showNotice(n);
         speakNotice(n.speak); // so you know what happened without looking at the screen
         return;
       }
       setReplyText(result.answer); // final, citation-checked text
+      // an answer that arrived whole (no streamed words) has not been spoken yet
+      const whole = unstreamedAnswer(streamed, result.answer);
+      if (whole) for (const sentence of splitterRef.current.push(whole)) speak(sentence);
       for (const sentence of splitterRef.current.flush()) speak(sentence);
       playerRef.current?.end();
     },
@@ -377,7 +389,9 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
         showNotice(Notices.offline());
         return;
       }
-      const audio = concatPcm(carryPcmRef.current, pcm);
+      const rawAudio = concatPcm(carryPcmRef.current, pcm);
+      const maxSamples = TARGET_SAMPLE_RATE * 30;
+      const audio = rawAudio.length > maxSamples ? rawAudio.slice(rawAudio.length - maxSamples) : rawAudio;
       carryPcmRef.current = audio;
       const turn = ++turnRef.current;
       // keep the paused look ("Listening") while we work out what you said
@@ -453,6 +467,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
     showNotice(null);
     setYouText('');
     setReplyText('');
+    setSpeakingSentence('');
     setUsingBrowserVoice(false);
     setEchoCancelled(true);
     emptyCountRef.current = 0;
@@ -476,7 +491,9 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
           if (pausedFromRef.current) pausedFromRef.current = 'speaking';
           else setState('speaking');
         },
+        onSentenceStart: (text) => setSpeakingSentence(cleanForSpeech(text)),
         onIdle: () => {
+          setSpeakingSentence('');
           if (pausedFromRef.current) return; // decided when your words are transcribed
           if (stateRef.current === 'speaking' || (stateRef.current === 'thinking' && askDoneRef.current)) {
             backToListening();
@@ -609,6 +626,7 @@ export function useLiveVoice({ ask, language = 'en' }: UseLiveVoiceOptions): Use
     state,
     youText,
     replyText: cleanForSpeech(replyText),
+    speakingSentence,
     notice,
     muted,
     usingBrowserVoice,

@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from backend.app.api.deps import CurrentUser, DbSession
 from backend.app.db.locks import require_active_user_for_mutation, user_advisory_lock
 from backend.app.models.collection import UNCATEGORIZED, Collection
+from backend.app.models.conversation import Conversation
 from backend.app.models.document import Document
 from backend.app.schemas.collection import CollectionResponse, CollectionWrite
 
@@ -134,11 +135,17 @@ async def delete_collection(
     async with user_advisory_lock(current_user.id, exclusive=False, bind=db.get_bind()):
         await require_active_user_for_mutation(db, current_user)
         collection = await get_owned_collection(db, current_user.id, collection_id)
-        # Move documents to Uncategorized explicitly (the FK's ON DELETE SET NULL is
-        # the database-level backstop), then delete the collection in one transaction.
+        # Move documents and locked conversations to unscoped explicitly (the FKs'
+        # ON DELETE SET NULL are the database-level backstop), then delete in one transaction.
         await db.execute(
             update(Document)
             .where(Document.collection_id == collection.id, Document.user_id == current_user.id)
+            .values(collection_id=None)
+            .execution_options(synchronize_session=False)
+        )
+        await db.execute(
+            update(Conversation)
+            .where(Conversation.collection_id == collection.id, Conversation.user_id == current_user.id)
             .values(collection_id=None)
             .execution_options(synchronize_session=False)
         )

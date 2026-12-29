@@ -47,7 +47,7 @@ from backend.app.services.document_ingest import (
     reindex_document_in_background,
 )
 from backend.app.services.document_images import remove_image_files
-from backend.app.services.document_previews import remove_preview_files
+from backend.app.services.document_previews import open_preview_no_follow, remove_preview_files
 from backend.app.services.clamav import (
     ClamAVUnavailableError,
     InfectedFileError,
@@ -117,9 +117,14 @@ def _load_python_magic():
 
 _MAGIC = _load_python_magic()
 
+# PowerPoint: indexed slide by slide; every viewer, the owner included, sees the sandbox-built
+# PDF preview (one page per slide), because a browser cannot render the original .pptx.
+PPTX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
 ALLOWED_MIME_TYPES = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".pptx": PPTX_MIME_TYPE,
     ".txt": "text/plain",
     # FR-084 / AL-344: images are read with OCR inside the parser sandbox.
     ".png": "image/png",
@@ -134,6 +139,7 @@ VIEWABLE_MIME_TYPES = frozenset(
         "image/png",
         "image/jpeg",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        PPTX_MIME_TYPE,
     }
 )
 
@@ -182,7 +188,7 @@ def _resolve_mime(filename: str | None, declared: str | None) -> tuple[str, str]
     if suffix not in ALLOWED_MIME_TYPES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid file type. Only PDF, DOCX, TXT, PNG and JPG files are allowed.",
+            detail="Invalid file type. Only PDF, DOCX, PPTX, TXT, PNG and JPG files are allowed.",
         )
     return suffix, ALLOWED_MIME_TYPES[suffix]
 
@@ -268,17 +274,22 @@ async def _validate_file_magic_bytes(file: UploadFile, suffix: str) -> None:
             except UnicodeDecodeError:
                 detected_mime = "application/octet-stream"
 
-    if suffix == ".docx":
+    ooxml_marker = {".docx": "word/document.xml", ".pptx": "ppt/presentation.xml"}.get(suffix)
+    if ooxml_marker:
         try:
             await file.seek(0)
             with zipfile.ZipFile(file.file) as archive:
                 entries = set(archive.namelist())
-            is_docx = "[Content_Types].xml" in entries and "word/document.xml" in entries
+            is_ooxml = "[Content_Types].xml" in entries and ooxml_marker in entries
         except (OSError, zipfile.BadZipFile):
-            is_docx = False
+            is_ooxml = False
         finally:
             await file.seek(0)
-        if detected_mime in {"application/zip", expected_mime} and is_docx:
+        # libmagic names an Office file only when its ZIP starts with [Content_Types].xml;
+        # files from Google Slides, LibreOffice or scripts may start with folder entries and
+        # come back as octet-stream. A real ZIP holding the required parts is accepted.
+        is_zip = header.startswith(b"PK\x03\x04")
+        if is_zip and is_ooxml and detected_mime in {"application/zip", "application/octet-stream", expected_mime}:
             detected_mime = expected_mime
 
     if suffix == ".txt":
@@ -621,8 +632,10 @@ async def check_upload_batch(
 ) -> UploadCheckResponse:
     """Check a planned batch before any file is sent (FR-087 / AL-357).
 
-    The whole batch is refused when it has too many files (400), does not fit into the
-    storage left (413) or into the current upload rate windows (429 with Retry-After).
+    The whole batch is refused when it has too many files for one request (400) or does not
+    fit into the storage left (413). It is never refused for the upload rate limit: the upload
+    list sends the files one by one and waits on 429 + Retry-After, so a big batch queues
+    (AL-459); `uploads_left` only tells the client how much room the current window has.
     Files with a bad name, type or size are reported one by one, so the others can still be
     uploaded. Only names and sizes are checked here: every upload is checked again in full.
     Nothing is counted, and an empty list just returns the limits and what is left.
@@ -654,7 +667,6 @@ async def check_upload_batch(
         raise upload_limits.storage_refusal(needed, used, limit, files=len(accepted))
 
     room = await upload_limits.rate_room(current_user.id)
-    upload_limits.check_batch_rate(room, len(accepted), needed)
 
     return UploadCheckResponse(
         max_files_per_batch=max_files,
@@ -916,35 +928,54 @@ async def stream_document_content(
     db: DbSession,
     current_user: CurrentUser,
 ) -> StreamingResponse:
-    """Stream an owned PDF or TXT document inline for the authenticated Document Viewer.
+    """Stream a document inline for the signed-in Document Viewer and citation panel.
 
-    Enforces the exact same owner-only rule as `/download` before checking the MIME type,
-    so non-owners (including admins and callers viewing public Ask-only documents) always
-    receive a uniform 404 and never learn whether the document exists or what type it is.
+    - The owner gets their own file (PDF, TXT, PNG, JPG or DOCX), as before.
+    - Any other signed-in user, admins included, can view a **public** document, so a citation
+      to a shared file can be checked in the file itself. They get only the safe preview copy
+      built in the sandbox (FR-091 / AL-376: PDF, PNG, JPG or TXT), never the uploader's
+      original, and each view is written to the audit log. Downloading stays owner-only.
+    - Another user's private document, or a public one without a ready preview, gets the same
+      404 as a missing document, before any MIME check, so nothing about it is revealed.
     """
     document = await _accessible_document(db, current_user.id, document_id)
-    if document.user_id != current_user.id:
+    is_owner = document.user_id == current_user.id
+    client_ip = request.client.host if request.client else "unknown"
+    if not is_owner and (document.visibility != "public" or not document.has_preview):
         await log_security_event(
             str(current_user.id),
             document.filename,
-            "Inline view blocked: only the owner can view",
-            request.client.host if request.client else "unknown",
+            "Inline view blocked: not the owner and no public preview",
+            client_ip,
             audit_log.ACCESS_DENIED,
         )
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
 
-    if document.mime_type not in VIEWABLE_MIME_TYPES:
+    if is_owner:
+        if document.mime_type not in VIEWABLE_MIME_TYPES:
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail="Inline viewing is supported for PDF, TXT, PNG, JPG, DOCX and PPTX files.",
+            )
+        _require_verified_file(document)
+    # Others always get the safe preview; the owner gets it too for a PowerPoint file.
+    serve_preview = not is_owner or document.mime_type == PPTX_MIME_TYPE
+    if is_owner and serve_preview and not document.has_preview:
         raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail="Inline viewing is supported for PDF, TXT, PNG, JPG, and DOCX files.",
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The slide preview is not ready yet. Try again when the document is indexed.",
         )
-    _require_verified_file(document)
 
     doc_visibility: Visibility = "public" if document.visibility == "public" else "private"
     try:
-        file_obj = open_document_file_no_follow(
-            document.user_id, document.file_path, visibility=doc_visibility
-        )
+        if not serve_preview:
+            file_obj = open_document_file_no_follow(
+                document.user_id, document.file_path, visibility=doc_visibility
+            )
+        else:
+            file_obj = open_preview_no_follow(
+                document.user_id, document.preview_path, visibility=doc_visibility
+            )
     except (UnsafeStoragePathError, FileNotFoundError) as exc:
         reason = (
             "Inline view blocked: stored path outside the owner's namespace"
@@ -952,21 +983,24 @@ async def stream_document_content(
             else "Inline view blocked: file missing from storage"
         )
         await log_security_event(
-            str(current_user.id),
-            document.filename,
-            reason,
-            request.client.host if request.client else "unknown",
-            audit_log.ACCESS_DENIED,
+            str(current_user.id), document.filename, reason, client_ip, audit_log.ACCESS_DENIED,
         )
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="File not found on storage server.",
         ) from exc
 
+    if not serve_preview:
+        served_mime = document.mime_type
+        served_name = document.filename
+    else:
+        served_mime = document.preview_mime_type or "application/octet-stream"
+        served_name = f"{Path(document.filename).stem}{Path(document.preview_path or '').suffix}"
+
     try:
         file_size = os.fstat(file_obj.fileno()).st_size
         headers = {
-            "Content-Disposition": _content_disposition(document.filename, disposition="inline"),
+            "Content-Disposition": _content_disposition(served_name, disposition="inline"),
             "Content-Length": str(file_size),
             "Cache-Control": "private, no-store, no-cache, must-revalidate",
             "Pragma": "no-cache",
@@ -976,8 +1010,16 @@ async def stream_document_content(
         file_obj.close()
         raise
 
-    media_type = "text/plain; charset=utf-8" if document.mime_type == "text/plain" else document.mime_type
+    media_type = "text/plain; charset=utf-8" if served_mime == "text/plain" else served_mime
     logger.info("Document %s streamed inline by user %s", document.id, current_user.id)
+    if not is_owner:
+        await log_security_event(
+            str(current_user.id),
+            document.filename,
+            "Public document preview viewed by a user who is not its owner",
+            client_ip,
+            audit_log.PUBLIC_DOCUMENT_VIEWED,
+        )
 
     return StreamingResponse(
         _stream_user_file(file_obj),

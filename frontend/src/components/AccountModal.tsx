@@ -5,6 +5,7 @@ import {
   Check,
   Info,
   Loader2,
+  LogOut,
   Monitor,
   Moon,
   Settings,
@@ -12,6 +13,7 @@ import {
   Sun,
   Trash2,
   User as UserIcon,
+  Volume2,
 } from 'lucide-react';
 import {
   Dialog,
@@ -34,15 +36,23 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useTheme, type ThemePreference } from '../hooks/useTheme';
+import SettingRow from './SettingRow';
+import SoundSettings from './SoundSettings';
 import { useToast } from './Toast';
-import { deleteMyAccount, deletePrivateCollection, getMe } from '../services/authService';
+import {
+  deleteMyAccount,
+  deletePrivateCollection,
+  getMe,
+  logoutAllDevices,
+} from '../services/authService';
 import type { User } from '../types';
 
-type TabId = 'account' | 'settings';
+type TabId = 'account' | 'settings' | 'sounds';
 
 const TABS: { id: TabId; label: string; Icon: typeof UserIcon }[] = [
   { id: 'account', label: 'Account', Icon: UserIcon },
   { id: 'settings', label: 'Settings', Icon: Settings },
+  { id: 'sounds', label: 'Sounds', Icon: Volume2 },
 ];
 
 const THEME_OPTIONS: {
@@ -111,16 +121,19 @@ interface AccountModalProps {
   initialTab: TabId;
   user: User | null;
   onClose: () => void;
+  snowOn?: boolean;
+  onToggleSnow?: () => void;
 }
 
-export default function AccountModal({ open, initialTab, user, onClose }: AccountModalProps) {
+export default function AccountModal({ open, initialTab, user, onClose, snowOn = false, onToggleSnow }: AccountModalProps) {
   const toast = useToast();
   const navigate = useNavigate();
   const { preference, setTheme } = useTheme();
   const [tab, setTab] = useState<TabId>(initialTab);
   const [profile, setProfile] = useState<User | null>(user);
-  const [busy, setBusy] = useState<'purge' | 'delete' | null>(null);
+  const [busy, setBusy] = useState<'purge' | 'delete' | 'signout' | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
   const themeRefs = useRef<Partial<Record<ThemePreference, HTMLButtonElement | null>>>({});
 
@@ -131,6 +144,7 @@ export default function AccountModal({ open, initialTab, user, onClose }: Accoun
   useEffect(() => {
     if (!open) {
       setConfirmDeleteOpen(false);
+      setConfirmSignOutOpen(false);
       return;
     }
     getMe().then(setProfile).catch(() => setProfile(user));
@@ -167,7 +181,7 @@ export default function AccountModal({ open, initialTab, user, onClose }: Accoun
     setBusy('purge');
     try {
       await deletePrivateCollection();
-      toast.success('Private vectors cleared', 'Your private search index was removed.');
+      toast.success('Private vectors cleared', 'Your private search index was removed.', undefined, 'trash');
     } catch {
       toast.error('Action failed', 'Could not clear private collection.');
     } finally {
@@ -179,12 +193,28 @@ export default function AccountModal({ open, initialTab, user, onClose }: Accoun
     setBusy('delete');
     try {
       await deleteMyAccount();
-      toast.info('Account deleted', 'Your account and private data have been removed.');
+      toast.info('Account deleted', 'Your account and private data have been removed.', undefined, 'trash');
       setConfirmDeleteOpen(false);
       onClose();
       navigate('/login', { replace: true });
     } catch {
       toast.error('Delete failed', 'Could not delete account.');
+      setBusy(null);
+    }
+  }
+
+  // FR-118: every device's session ends, this one included, so the user signs in again.
+  async function handleSignOutEverywhere() {
+    setBusy('signout');
+    try {
+      await logoutAllDevices();
+      toast.info('Signed out everywhere', 'All your sessions have ended. Sign in again to continue.');
+      setConfirmSignOutOpen(false);
+      onClose();
+      navigate('/login', { replace: true });
+    } catch {
+      toast.error('Sign-out failed', 'Could not sign out of all devices. Please try again.');
+    } finally {
       setBusy(null);
     }
   }
@@ -201,12 +231,14 @@ export default function AccountModal({ open, initialTab, user, onClose }: Accoun
         <DialogContent className="gap-0 overflow-hidden rounded-2xl border border-black/10 bg-white/95 p-0 text-zinc-950 shadow-[0_24px_60px_rgb(0,0,0,0.18)] backdrop-blur-xl sm:max-w-[460px] dark:border-white/10 dark:bg-zinc-950/95 dark:text-zinc-50">
           <DialogHeader className="px-6 pt-5 pb-0 pe-12 text-start">
             <DialogTitle className="text-base font-semibold tracking-tight text-zinc-950 dark:text-white">
-              {tab === 'account' ? 'Account & Security' : 'Settings'}
+              {{ account: 'Account & Security', settings: 'Settings', sounds: 'Sounds' }[tab]}
             </DialogTitle>
             <DialogDescription className="text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
-              {tab === 'account'
-                ? 'Manage your profile, private vector index, and account lifecycle.'
-                : 'Customize appearance and workspace preferences.'}
+              {{
+                account: 'Manage your profile, private vector index, and account lifecycle.',
+                settings: 'Customize appearance and workspace preferences.',
+                sounds: 'Choose what makes a sound. Saved on this device.',
+              }[tab]}
             </DialogDescription>
           </DialogHeader>
 
@@ -293,6 +325,44 @@ export default function AccountModal({ open, initialTab, user, onClose }: Accoun
                   </div>
                 </section>
 
+                {/* Sessions (FR-118) */}
+                <section aria-labelledby="account-sessions-heading" className="space-y-2">
+                  <div className="flex items-center gap-1.5 px-0.5">
+                    <ShieldCheck
+                      className="size-3.5 text-zinc-500 dark:text-zinc-400"
+                      aria-hidden="true"
+                    />
+                    <h3
+                      id="account-sessions-heading"
+                      className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400"
+                    >
+                      Sessions
+                    </h3>
+                  </div>
+
+                  <div className="flex flex-col gap-3 rounded-2xl border border-black/[0.08] bg-black/[0.02] p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.08] dark:bg-white/[0.03]">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-xs font-semibold text-zinc-950 dark:text-white">
+                        Sign out of all devices
+                      </div>
+                      <p className="text-[11px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+                        End your session everywhere you are signed in, including this device. Use it if you lost a device or signed in on a shared computer.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="shrink-0 rounded-full border-black/15 bg-white/80 px-3.5 text-xs font-medium text-zinc-900 shadow-none hover:bg-black/[0.05] dark:border-white/15 dark:bg-white/[0.05] dark:text-zinc-100 dark:hover:bg-white/10"
+                      disabled={busy !== null}
+                      onClick={() => setConfirmSignOutOpen(true)}
+                    >
+                      <LogOut className="size-3.5" aria-hidden="true" />
+                      Sign out everywhere
+                    </Button>
+                  </div>
+                </section>
+
                 {/* Danger Zone */}
                 <section aria-labelledby="account-danger-zone-heading" className="space-y-2">
                   <div className="flex items-center gap-1.5 px-0.5">
@@ -356,6 +426,10 @@ export default function AccountModal({ open, initialTab, user, onClose }: Accoun
                     </div>
                   </div>
                 </section>
+              </div>
+            ) : tab === 'sounds' ? (
+              <div id="account-modal-panel-sounds" role="tabpanel" aria-labelledby="account-modal-tab-sounds">
+                <SoundSettings isAdmin={isAdmin} />
               </div>
             ) : (
               <div
@@ -443,6 +517,15 @@ export default function AccountModal({ open, initialTab, user, onClose }: Accoun
                   </div>
                 </section>
 
+                {onToggleSnow && (
+                  <SettingRow
+                    title="Falling snow"
+                    hint="Snow, snow caps and snowballs on the pages."
+                    checked={snowOn}
+                    onChange={onToggleSnow}
+                  />
+                )}
+
                 <div className="flex items-start gap-2.5 rounded-xl border border-black/[0.08] bg-black/[0.02] p-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
                   <Info
                     className="mt-0.5 size-3.5 shrink-0 text-zinc-500 dark:text-zinc-400"
@@ -489,6 +572,42 @@ export default function AccountModal({ open, initialTab, user, onClose }: Accoun
                 <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
               )}
               Confirm delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmSignOutOpen} onOpenChange={setConfirmSignOutOpen}>
+        <AlertDialogContent className="rounded-2xl border border-black/10 bg-white/95 text-zinc-950 shadow-[0_24px_60px_rgb(0,0,0,0.18)] backdrop-blur-xl sm:max-w-sm dark:border-white/10 dark:bg-zinc-950/95 dark:text-zinc-50">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-base font-semibold text-zinc-950 dark:text-white">
+              Sign out of all devices?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              <span className="block">
+                This ends your session on every device where you are signed in, including this one. You will need to sign in again with Google.
+              </span>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={busy === 'signout'}
+              className="rounded-full border-black/15 bg-white/80 text-zinc-900 shadow-none hover:bg-black/[0.05] dark:border-white/15 dark:bg-white/[0.05] dark:text-zinc-100 dark:hover:bg-white/10"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy === 'signout'}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleSignOutEverywhere();
+              }}
+              className="rounded-full bg-zinc-950 text-white shadow-none hover:bg-zinc-800 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200"
+            >
+              {busy === 'signout' && (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              )}
+              Sign out everywhere
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

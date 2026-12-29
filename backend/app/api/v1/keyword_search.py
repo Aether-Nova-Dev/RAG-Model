@@ -11,6 +11,10 @@ from backend.app.schemas.keyword_search import (
     KeywordSearchResponse,
 )
 from backend.app.services.keyword_search import keyword_search
+from backend.app.services.retrieval_filters import (
+    CollectionNotFoundError,
+    resolve_scoped_document_ids,
+)
 from backend.app.services.vector_store import DatabaseAuthorizationError, VectorStoreError
 
 logger = logging.getLogger(__name__)
@@ -50,6 +54,18 @@ async def keyword_search_for_current_user(
 ) -> KeywordSearchResponse:
     started = time.perf_counter()
     try:
+        scoped_document_ids = await resolve_scoped_document_ids(
+            db,
+            current_user.id,
+            collection_ids=payload.collection_ids,
+            document_ids=payload.document_ids,
+            include_public=payload.include_public,
+            include_private=payload.include_private,
+        )
+    except CollectionNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    try:
         terms, hits = await keyword_search(
             db=db,
             user_id=current_user.id,
@@ -57,6 +73,7 @@ async def keyword_search_for_current_user(
             top_k=payload.top_k,
             include_public=payload.include_public,
             include_private=payload.include_private,
+            document_ids=scoped_document_ids,
         )
     except (VectorStoreError, DatabaseAuthorizationError) as exc:
         logger.exception("Keyword search: vector store or authorization failed")

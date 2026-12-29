@@ -9,7 +9,8 @@ const api = axios.create({
 
 // Endpoints that must never trigger a silent token refresh.
 const AUTH_PATHS = ['/auth/firebase', '/auth/refresh', '/auth/logout'];
-const isAuthCall = (url: unknown) => AUTH_PATHS.some((path) => String(url ?? '').includes(path));
+// endsWith, not includes: /auth/logout-all (FR-118) is an ordinary call that may refresh its token.
+const isAuthCall = (url: unknown) => AUTH_PATHS.some((path) => String(url ?? '').endsWith(path));
 
 let refreshing: Promise<string | null> | null = null;
 

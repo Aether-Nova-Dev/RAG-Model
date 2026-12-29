@@ -169,3 +169,41 @@ async def test_filter_does_not_override_source_flags(async_client, test_user: Us
     )
     assert response.status_code == 200, response.text
     assert response.json()["results"] == []
+
+
+async def test_resolve_scope_context_unscoped_lists_owned_collections_with_indexed_counts(
+    async_client, test_user: User, test_user_2: User, db_session
+):
+    from backend.app.db.rls import configure_rls_context
+    from backend.app.services import grounded_prompt
+    from backend.app.services.retrieval_filters import resolve_scope_context
+
+    fiu_id = await _collection(async_client, test_user, "FIU")
+    empty_id = await _collection(async_client, test_user, "Archive")
+    await _collection(async_client, test_user_2, "OtherUserCol")
+
+    doc1 = await _upload(async_client, test_user, "fiu syllabus budget", "syllabus.txt")
+    moved = await async_client.put(
+        f"/api/v1/documents/{doc1}", headers=_headers(test_user), data={"collection_id": fiu_id}
+    )
+    assert moved.status_code == 202, moved.text
+
+    await configure_rls_context(db_session, test_user.id, test_user.role)
+    scoped_ids, scope_ctx = await resolve_scope_context(
+        db_session,
+        test_user.id,
+        collection_ids=None,
+        document_ids=None,
+        include_public=True,
+        include_private=True,
+    )
+    assert scoped_ids is None
+    assert scope_ctx.collection_names == ()
+    assert scope_ctx.available_collections == (("Archive", 0), ("FIU", 1))
+    assert empty_id != fiu_id
+
+    block = grounded_prompt.format_active_scope_block(scope_ctx)
+    assert "Active collection: All documents" not in block
+    assert "Active scope: All accessible documents (no specific collection selected)" in block
+    assert "User collections (2 total): Archive (0 indexed file(s)), FIU (1 indexed file(s))" in block
+    assert "OtherUserCol" not in block

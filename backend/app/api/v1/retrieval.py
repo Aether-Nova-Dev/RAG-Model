@@ -17,6 +17,7 @@ from backend.app.services.hybrid_search import HybridHit, Thresholds, hybrid_sea
 from backend.app.services.keyword_search import keyword_search
 from backend.app.services.reranker import RerankerError, rerank
 from backend.app.services.retrieval_filters import CollectionNotFoundError, resolve_document_ids
+from backend.app.services.system_settings import get_search_settings
 from backend.app.services.vector_store import (
     DatabaseAuthorizationError,
     VectorStoreError,
@@ -24,6 +25,8 @@ from backend.app.services.vector_store import (
 )
 
 logger = logging.getLogger(__name__)
+# Same text as chat and guest Q&A; embedding errors name internal services, so they are logged, not returned.
+SEARCH_UNAVAILABLE = "Search is unavailable right now. Please try again in a moment."
 router = APIRouter(prefix="/retrieval", tags=["Retrieval"])
 
 # Internal ownership metadata never leaves the API, so public hits cannot reveal
@@ -73,13 +76,15 @@ def _location_fields(metadata: dict) -> dict:
     }
 
 
-def _thresholds(payload: RetrievalQuery) -> Thresholds:
+def _thresholds(payload: RetrievalQuery, active=None) -> Thresholds:
     if payload.min_relevance is not None:
         return Thresholds(payload.min_relevance, payload.min_relevance)
-    return Thresholds(settings.RETRIEVAL_MIN_SIMILARITY, settings.RETRIEVAL_MIN_KEYWORD_RELEVANCE)
+    if active is None:
+        active = get_search_settings()
+    return Thresholds(active.min_similarity, active.min_keyword_relevance)
 
 
-async def _search(db, user_id, payload: RetrievalQuery) -> list[HybridHit]:
+async def _search(db, user_id, payload: RetrievalQuery, active=None) -> list[HybridHit]:
     """Run the requested search mode. Every mode returns only authorized chunks (AL-128)."""
     document_ids = await resolve_document_ids(db, user_id, payload.filters)
     if document_ids is not None and not document_ids:
@@ -87,7 +92,7 @@ async def _search(db, user_id, payload: RetrievalQuery) -> list[HybridHit]:
     sources = {"include_public": payload.include_public, "include_private": payload.include_private}
     if document_ids is not None:
         sources["document_ids"] = document_ids
-    limits = _thresholds(payload)
+    limits = _thresholds(payload, active)
     if payload.mode == "keyword":  # needs no embedding model
         _, found = await keyword_search(
             db=db, user_id=user_id, query=payload.query, top_k=payload.top_k, **sources
@@ -127,6 +132,14 @@ async def retrieve_for_current_user(
     db: DbSession,
 ) -> RetrievalResponse:
     started = time.perf_counter()
+    active = get_search_settings()
+    effective_mode = (
+        payload.mode
+        if "mode" in payload.model_fields_set or active.is_default
+        else active.search_mode
+    )
+    if effective_mode != payload.mode:
+        payload = payload.model_copy(update={"mode": effective_mode})
     use_reranker = payload.rerank and settings.RERANKER_ENABLED
     rerank_scores: dict[str, float] = {}
     note = None
@@ -134,22 +147,23 @@ async def retrieve_for_current_user(
         if use_reranker:
             # Search more candidates than requested; the re-ranker picks the best top_k.
             wider = payload.model_copy(update={"top_k": max(payload.top_k, settings.RERANK_CANDIDATES)})
-            candidates = await _search(db, current_user.id, wider)
+            candidates = await _search(db, current_user.id, wider, active)
             try:
                 ranked, rerank_scores = await _rerank(payload.query, candidates, payload.top_k)
             except RerankerError:
                 ranked = candidates[: payload.top_k]
                 note = "Re-ranking is unavailable right now; results are in search order."
         else:
-            ranked = await _search(db, current_user.id, payload)
+            ranked = await _search(db, current_user.id, payload, active)
             if payload.rerank:
                 note = "Re-ranking is turned off on this server; results are in search order."
     except CollectionNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Collection not found") from exc
     except EmbeddingError as exc:
+        logger.warning("Retrieval embedding failed: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
+            detail=SEARCH_UNAVAILABLE,
         ) from exc
     except (VectorStoreError, DatabaseAuthorizationError) as exc:
         logger.exception("Retrieval vector store or database authorization failed")

@@ -1,4 +1,5 @@
 """Live search: results while the user types (FR-097 / AL-407)."""
+import uuid
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
@@ -9,6 +10,8 @@ class LiveSearchQuery(BaseModel):
     limit: int = Field(default=8, ge=1, le=10)  # documents, not passages
     include_public: bool = True
     include_private: bool = True
+    collection_ids: Optional[list[uuid.UUID]] = Field(default=None, min_length=1, max_length=100)
+    document_ids: Optional[list[uuid.UUID]] = Field(default=None, min_length=1, max_length=100)
 
     @field_validator("query")
     @classmethod
@@ -39,7 +42,7 @@ class LiveSearchHit(BaseModel):
 class LiveSearchResponse(BaseModel):
     query: str
     # "keyword" for short queries, or when meaning-based search is unavailable.
-    mode: Literal["keyword", "hybrid"]
+    mode: Literal["keyword", "hybrid", "semantic"]
     took_ms: float
     results: list[LiveSearchHit]
     message: Optional[str] = None

@@ -18,6 +18,9 @@ class Conversation(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    collection_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), nullable=True, index=True
+    )
     title: Mapped[str] = mapped_column(String(200), nullable=False, default="New conversation")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -26,7 +29,15 @@ class Conversation(Base):
         DateTime(timezone=True), onupdate=func.now(), nullable=True
     )
 
-    __table_args__ = (UniqueConstraint("id", "user_id", name="uq_conversations_id_user"),)
+    __table_args__ = (
+        UniqueConstraint("id", "user_id", name="uq_conversations_id_user"),
+        ForeignKeyConstraint(
+            ["collection_id", "user_id"],
+            ["collections.id", "collections.user_id"],
+            name="fk_conversations_collection_owner",
+            ondelete="SET NULL (collection_id)",
+        ),
+    )
 
 
 class Message(Base):

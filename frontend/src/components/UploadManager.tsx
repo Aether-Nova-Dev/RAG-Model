@@ -7,9 +7,13 @@
 // browser would cancel the transfer). Documents still being scanned or processed are followed
 // again after a refresh: only their ids are kept, per user, in sessionStorage (cleared when
 // the tab closes), and the server decides again whether the user may see them.
+import { useNavigate } from 'react-router-dom';
+import { documentPath } from '../utils/documentPath';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useToast } from './Toast';
 import { getDocument } from '../services/documentService';
+import { addNotice } from '../services/notices';
+import { playSound } from '../services/sounds';
 import { isFollowed, isSending, useUploadQueue, type BatchResult, type UploadQueue } from '../hooks/useUploadQueue';
 import type { Document, DocumentVisibility } from '../types';
 
@@ -37,9 +41,21 @@ function readFollowed(userId: string | null): string[] {
 
 export function UploadManagerProvider({ userId, children }: { userId: string | null; children: ReactNode }) {
   const toast = useToast();
+  const navigate = useNavigate();
   const listeners = useRef(new Set<DocumentListener>());
   const queue = useUploadQueue({
-    onDocument: (doc, change) => listeners.current.forEach((listener) => listener(doc, change)),
+    onDocument: (doc, change) => {
+      // The upload itself has a notification with its own sound; this one says a file is ready to use.
+      const open = () => navigate(documentPath(doc));
+      if (change === 'updated' && doc.status === 'indexed') {
+        playSound('ready');
+        addNotice({ tone: 'success', title: 'File ready', message: `${doc.filename} can be used in your chats now.`, onOpen: open });
+      } else if (change === 'updated' && doc.status === 'failed') {
+        playSound('error');
+        addNotice({ tone: 'error', title: `Could not process ${doc.filename}`, message: doc.error_message ?? undefined, onOpen: open });
+      }
+      listeners.current.forEach((listener) => listener(doc, change));
+    },
   });
   const [visibility, setVisibility] = useState<DocumentVisibility>('private');
   const [panels, setPanels] = useState(0);
@@ -66,21 +82,22 @@ export function UploadManagerProvider({ userId, children }: { userId: string | n
       const failed = docs.filter((doc) => doc.status === 'failed');
       if (total === 1 && docs.length === 1) {
         const doc = docs[0];
+        const open = () => navigate(documentPath(doc));
         if (doc.status === 'failed') {
           // e.g. an image without enough readable text (FR-084): say why, don't claim success.
-          toast.error(`Could not process ${doc.filename}`, doc.error_message ?? 'Processing failed.');
+          toast.error(`Could not process ${doc.filename}`, doc.error_message ?? 'Processing failed.', open);
         } else {
-          toast.success('Uploaded', `${doc.filename} is ${doc.status === 'indexed' ? 'ready' : 'being processed'}.`);
+          toast.success('Uploaded', `${doc.filename} is ${doc.status === 'indexed' ? 'ready' : 'being processed'}.`, open, 'added');
         }
       } else if (!rejected && !failed.length) {
-        toast.success('Uploaded', `${docs.length} files were uploaded.`);
+        toast.success('Uploaded', `${docs.length} files were uploaded.`, undefined, 'added');
       } else if (total > 1) {
         toast.error(`${rejected + failed.length} of ${total} files had a problem`, 'The upload list shows the reason for each file.');
       }
       setVisibility('private');
     }
     return result;
-  }, [start, visibility, toast]);
+  }, [start, visibility, toast, navigate]);
 
   // Closing or refreshing the tab would cancel a file that is still being sent.
   const sending = queue.items.some(isSending);
