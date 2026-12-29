@@ -72,7 +72,7 @@ Nothing below is encrypted at rest except audit-log IP addresses:
 
 | Sent to | What | Never sent |
 |---|---|---|
-| Groq, then Alibaba Cloud (hosted answer models) | The question, recent turns of the same conversation, and only the passages the asker is allowed to see | Files, whole documents, vectors, other users' data |
+| Groq, then Alibaba Cloud (hosted answer models) | The question, recent turns of the same conversation, only the passages the asker is allowed to see, and the names of the asker's own collections and of the files in the chat's scope (since PR #150) | Files, whole documents, vectors, other users' data |
 | Firebase Authentication | The sign-in exchange (Google account) | Documents, questions |
 
 Embeddings (Ollama), OCR (`whisper`) and speech (`whisper-voice`) run in our own containers.
