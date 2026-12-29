@@ -1,6 +1,6 @@
 # Aether Link — Secure Document Intelligence & Context-Aware RAG
 
-> **Team:** Aether Link (Jira project `AL`) · **Branch documented:** `develop` (`83a0eba`, 29 Dec 2026, after PR #148; PPTX upload from `muhammad-ayyan-pptx`)
+> **Team:** Aether Link (Jira project `AL`) · **Branch documented:** `develop` (`098201c`, 29 Dec 2026, after PR #150)
 > **Repository:** `Aether-Nova-Dev/RAG-Model`
 
 Aether Link lets each user upload their own documents and ask questions about them, by typing or by
@@ -25,7 +25,7 @@ as by the API.
 | **Documents** | Upload PDF, DOCX, PPTX, TXT, PNG, JPG (≤ 1 GB each, up to 1,000 per selection, sent in a queue at 60 files per minute); private or public; collections; re-index, retry, publish, delete; safe in-browser viewer; owner-only download |
 | **Processing** | Staged upload → ClamAV scan → sandboxed parsing → OCR of images (printed and handwritten) → near-duplicate check → 400-token chunks → embeddings → ChromaDB + PostgreSQL |
 | **Search** | Semantic, keyword (BM25) and hybrid search with filters, relevance threshold, optional re-ranking, search-as-you-type |
-| **Chat** | Streamed answers with `[n]` citations, highlighted evidence, follow-ups with conversation memory, `@file` targeting, document comparisons |
+| **Chat** | Streamed answers with `[n]` citations, highlighted evidence, follow-ups with conversation memory, `@file` targeting, document comparisons; a chat can be scoped to one collection or chosen files and stays locked to its collection |
 | **Voice** | Dictate a question, talk to the assistant in a Live voice conversation (spoken answers, interruptions), or Listen to any answer |
 | **LMS extension** | AetherLink Assistant for Chrome, Edge and Firefox: sync Moodle course files into your collections, ask about them with chat history, Dictate and Live voice; uses the login of the open web app |
 | **Admin** | User health, quarantine, data wipe, roles, storage limits, showcase documents for guests, security audit log, ChromaDB console, System Settings (search mode and thresholds) |
