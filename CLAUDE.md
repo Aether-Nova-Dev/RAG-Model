@@ -34,7 +34,7 @@ cd frontend && npm run dev     # :3000, proxies /api to :8000;  npm test = Vites
 The backend container starts the parser sandbox through the mounted Docker socket (dev only);
 `PARSER_INPUT_MODE=stdin` is the default everywhere. Ollama runs in the `ollama` container (`http://ollama:11434`
 inside Docker, `localhost:${OLLAMA_PORT:-11434}` from the host); set `OLLAMA_BASE_URL_DOCKER` to use a host Ollama instead.
-Docs: everything is in `docs/` (index `docs/README.md`); re-render slides and diagrams with
+Docs: everything is in `docs/` (index `docs/README.md`); re-render the diagrams with
 `python -I docs/tools/render_docs.py`.
 
 Tests need PostgreSQL at `DATABASE_URL` (default `postgres:postgres@localhost:5432/rag_db`, migrated to head).
