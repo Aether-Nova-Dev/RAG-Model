@@ -1,9 +1,9 @@
-# Aether Link — Secure Document Intelligence & Context-Aware RAG
+# Aether Nova — Secure Document Intelligence & Context-Aware RAG
 
-> **Team:** Aether Link (Jira project `AL`) · **Branch documented:** `develop` (`098201c`, 29 Dec 2026, after PR #150)
+> **Team:** Aether Nova (Jira project `AL`) · **Branch documented:** `develop` (`098201c`, 29 Dec 2026, after PR #150)
 > **Repository:** `Aether-Nova-Dev/RAG-Model`
 
-Aether Link lets each user upload their own documents and ask questions about them, by typing or by
+Aether Nova lets each user upload their own documents and ask questions about them, by typing or by
 voice. Answers cite the exact passages they come from, and no user can see another user's private
 documents. Files are virus-scanned and parsed in an isolated sandbox, text inside images (including
 normal handwriting) is read with OCR, and access is enforced by PostgreSQL row-level security as well
